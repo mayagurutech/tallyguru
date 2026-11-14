@@ -11,6 +11,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/mapping"
+	"github.com/mayagurutech/tallyguru/internal/review"
 	"github.com/mayagurutech/tallyguru/internal/store"
 )
 
@@ -18,7 +19,7 @@ import (
 // and keeps real names; it stays on this PC. On import, rows with confirm = yes are saved.
 func runMapping(root string, args []string, src store.Source) error {
 	if len(args) < 2 {
-		return fmt.Errorf(`usage: tallyguru mapping status|export|import "<company>" [file.csv]`)
+		return fmt.Errorf(`usage: tallyguru mapping review|status|export|import "<company>" [file.csv]`)
 	}
 	cmd, name := args[0], strings.TrimSpace(args[1])
 	if err := config.CheckCompany(name); err != nil {
@@ -72,6 +73,8 @@ func runMapping(root string, args []string, src store.Source) error {
 		}
 		fmt.Printf("%s: %d tags, %d confirmed; pending high %d, medium %d, low %d\n",
 			l.Company, len(rs), n["confirmed"], n[mapping.High], n[mapping.Medium], n[mapping.Low])
+	case "review":
+		return review.Serve(db, func(s string) { fmt.Println(s) })
 	case "export":
 		rs, err := db.MapRows("", false)
 		if err != nil {

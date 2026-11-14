@@ -125,6 +125,17 @@ func (s *DB) SetTag(ledger, family, tag, source string, now time.Time) (bool, er
 	return n > 0, nil
 }
 
+// SetTagGUID confirms a tag for a ledger by GUID (used by the local review page).
+func (s *DB) SetTagGUID(guid, family, tag, source string, now time.Time) (bool, error) {
+	r, err := s.Exec(`UPDATE ledger_map SET tag=?, source=?, confirmed=?, conf='high' WHERE guid=? AND family=?`,
+		tag, source, now.Format(time.RFC3339), guid, family)
+	if err != nil {
+		return false, err
+	}
+	n, _ := r.RowsAffected()
+	return n > 0, nil
+}
+
 // AcceptSuggestions confirms all unconfirmed suggestions at or above a confidence level
 // (family "" = all). Returns how many were confirmed.
 func (s *DB) AcceptSuggestions(family, minConf string, now time.Time) (int64, error) {

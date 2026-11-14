@@ -33,8 +33,8 @@ Commands:
                        confirm you hold the business's authorisation (required before
                        sync, yearly). No company: pick from a list. Letter/email optional.
   sync "<company>"     copy books into the local database (month by month, incremental)
-  mapping status|export|import "<company>" [file.csv]
-                       ledger tags (TDS/GST/tax/audit); export to CSV for Excel review
+  mapping review|status|export|import "<company>" [file.csv]
+                       ledger tags: "review" opens an easy page in your browser
   forget "<company>"   permanently delete all local data for a company (asks to confirm)
 
 Flags:
