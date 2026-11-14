@@ -57,7 +57,9 @@ reversing journal, physical stock) must be excluded everywhere; now one view enf
 
 ## Still required before Phase 1 is "done" (needs the user)
 1. ~~Three pilots~~ — changed by the author: Advancetech Solution is the only pilot. TB: done (451/451).
-2. Repeat the Advancetech sync on a 4 GB PC, watching Tally's own RAM in Task Manager.
+2. ~~4 GB PC run~~ — done: the user's PC has 3.9 GB RAM. Full sync 14 Nov 2026: 66 s, 53 requests,
+   server peak 36.7 MB, TallyPrime peak 116 MB, no hang, TB 451/451 match, total 0.00.
+   **Phase 1 done-criterion met.**
 3. ~~Phase 1b benchmark~~ — done (PHASE1B_RESULTS.md).
 
 ## Known limits / follow-ups
