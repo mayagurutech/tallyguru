@@ -60,6 +60,20 @@ func TestMismatchBlocks(t *testing.T) {
 	}
 }
 
+func TestNonAccountingVouchersExcluded(t *testing.T) {
+	db := setup(t, -150000)
+	db.ReplaceVoucherTypes([]tally.VoucherType{{Name: "Sales", Parent: "Sales"}, {Name: "Delivery Note", Parent: "Delivery Note"}})
+	tx, _ := db.BeginVouchers()
+	// A delivery note posts nothing to the books in Tally; it must not move balances.
+	tx.Put(tally.Voucher{GUID: "dn1", Type: "Delivery Note", Date: time.Now(), Lines: []tally.LedgerLine{{Ledger: "Cash", Amount: -777}, {Ledger: "Sales", Amount: 777}}})
+	// Zero-amount line with no ledger (stock journal) must not count as unknown ledger.
+	tx.Put(tally.Voucher{GUID: "sj1", Type: "Sales", Date: time.Now(), Lines: []tally.LedgerLine{{Ledger: "", Amount: 0}}})
+	tx.Commit()
+	if r, _ := Run(db); !r.OK() {
+		t.Fatalf("delivery note / blank line must not break TB:\n%s", r)
+	}
+}
+
 func TestUnknownLedgerBlocks(t *testing.T) {
 	db := setup(t, -150000)
 	tx, _ := db.BeginVouchers()

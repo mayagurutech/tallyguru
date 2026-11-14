@@ -35,8 +35,8 @@ func (s *DB) RebuildSummaries() error {
 		 SELECT substr(v.date,1,7), vl.ledger,
 		        SUM(CASE WHEN vl.amount<0 THEN -vl.amount ELSE 0 END),
 		        SUM(CASE WHEN vl.amount>0 THEN vl.amount ELSE 0 END), COUNT(*)
-		 FROM vlines vl JOIN vouchers v ON v.guid = vl.voucher_guid
-		 WHERE v.optional = 0 GROUP BY 1, 2`,
+		 FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
+		 GROUP BY 1, 2`,
 		`DELETE FROM month_summary`,
 		// Group-based metrics (via each ledger's primary group).
 		`INSERT INTO month_summary
@@ -63,9 +63,9 @@ func (s *DB) RebuildSummaries() error {
 		// Voucher-type metrics: total = sum of credit lines (= sum of debit lines).
 		`INSERT INTO month_summary
 		 SELECT substr(v.date,1,7), lower(vb.base) || 's', SUM(t.c), COUNT(*)
-		 FROM vouchers v JOIN vtype_base vb ON vb.name = v.type
+		 FROM acct_vouchers v JOIN vtype_base vb ON vb.name = v.type
 		 JOIN (SELECT voucher_guid, SUM(CASE WHEN amount>0 THEN amount ELSE 0 END) c FROM vlines GROUP BY 1) t ON t.voucher_guid = v.guid
-		 WHERE v.optional = 0 AND v.cancelled = 0 AND vb.base IN ('Receipt','Payment')
+		 WHERE v.cancelled = 0 AND vb.base IN ('Receipt','Payment')
 		 GROUP BY 1, 2`,
 	} {
 		if _, err := tx.Exec(q); err != nil {

@@ -29,6 +29,21 @@
 Sync time on TEST MCP (12 requests) is ~13–23 s, almost all of it the deliberate 1 s pause
 between requests.
 
+## Pilot 1: Advancetech Solution (live, 14 Nov 2026, user's PC)
+451 ledgers, 50 groups, 24 stock items, 5,265 vouchers (Apr 2025 – Mar 2026; books from Apr 2023).
+| Measure | Result | Target |
+|---|---|---|
+| First sync | 2 min 54 s, 60 Tally requests, 44 monthly chunks | — |
+| Busiest month | 646 vouchers (Nov 2025) in one request | — |
+| Re-sync, no change | 2 min 58 s, 48 requests, 0 vouchers fetched (time is mostly the 1 s pause) | — |
+| Server RAM | idle 12.7–13.1 MB, peak 22.2 MB | < 50 / < 150 MB |
+| TallyPrime RAM during syncs | max 145 MB (sampled every 1 s); no hang observed | Tally never freezes |
+| Summaries rebuild | 89–280 ms | — |
+| TB vs Tally | 1st sync: 8 of 451 ledgers differed → answers blocked (gate worked). Cause: 14 Delivery Notes counted as book entries. Fixed (acct_vouchers view). 2nd sync: **451/451 match, total 0.00** | Zero mismatch |
+
+Lesson: non-accounting voucher types (Delivery/Receipt Note, orders, rejections, memorandum,
+reversing journal, physical stock) must be excluded everywhere; now one view enforces it.
+
 ## Still required before Phase 1 is "done" (needs the user)
 1. Three pilot clients (small, medium, largest): authorise each, then
    `set ALLOW_LIVE=1` and `tallyguru sync "<company>"`. Record per client:

@@ -157,8 +157,8 @@ func (e *Env) syncStatus(a map[string]any) (string, error) {
 
 // closings: computed closing per ledger = opening + lines (optional vouchers excluded).
 const closingsSQL = `SELECT l.name, l.parent, l.opening + COALESCE(m.t,0) bal FROM ledgers l
- LEFT JOIN (SELECT vl.ledger, SUM(vl.amount) t FROM vlines vl JOIN vouchers v ON v.guid=vl.voucher_guid
-            WHERE v.optional=0 GROUP BY vl.ledger) m ON m.ledger=l.name`
+ LEFT JOIN (SELECT vl.ledger, SUM(vl.amount) t FROM vlines vl JOIN acct_vouchers v ON v.guid=vl.voucher_guid
+            GROUP BY vl.ledger) m ON m.ledger=l.name`
 
 func (e *Env) trialBalance(a map[string]any) (string, error) {
 	db, err := e.open(a, true)
@@ -264,8 +264,8 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 	shownName := e.show(db, name, parent) // before opening a cursor (single DB connection)
 	rows, err := db.Query(`SELECT substr(v.date,1,7), SUM(CASE WHEN vl.amount<0 THEN -vl.amount ELSE 0 END),
 		SUM(CASE WHEN vl.amount>0 THEN vl.amount ELSE 0 END), COUNT(*)
-		FROM vlines vl JOIN vouchers v ON v.guid=vl.voucher_guid
-		WHERE vl.ledger=? AND v.optional=0 GROUP BY 1 ORDER BY 1`, name)
+		FROM vlines vl JOIN acct_vouchers v ON v.guid=vl.voucher_guid
+		WHERE vl.ledger=? GROUP BY 1 ORDER BY 1`, name)
 	if err != nil {
 		return "", err
 	}

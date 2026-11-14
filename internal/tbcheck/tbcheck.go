@@ -89,8 +89,8 @@ func Run(db *store.DB) (Result, error) {
 		SELECT l.name, l.closing, l.opening + COALESCE(m.total, 0)
 		FROM ledgers l
 		LEFT JOIN (SELECT vl.ledger, SUM(vl.amount) total
-		           FROM vlines vl JOIN vouchers v ON v.guid = vl.voucher_guid
-		           WHERE v.optional = 0 GROUP BY vl.ledger) m ON m.ledger = l.name
+		           FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
+		           GROUP BY vl.ledger) m ON m.ledger = l.name
 		ORDER BY ABS(l.closing - (l.opening + COALESCE(m.total, 0))) DESC, l.name`)
 	if err != nil {
 		return r, err
@@ -110,7 +110,10 @@ func Run(db *store.DB) (Result, error) {
 	}
 	rows.Close()
 
-	urows, err := db.Query(`SELECT DISTINCT vl.ledger FROM vlines vl LEFT JOIN ledgers l ON l.name = vl.ledger WHERE l.name IS NULL`)
+	// Only lines that carry an amount in vouchers affecting the books (seen on a pilot:
+	// zero-amount blank-ledger lines in stock journals and cancelled sales).
+	urows, err := db.Query(`SELECT DISTINCT vl.ledger FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
+		LEFT JOIN ledgers l ON l.name = vl.ledger WHERE l.name IS NULL AND vl.amount <> 0`)
 	if err != nil {
 		return r, err
 	}
