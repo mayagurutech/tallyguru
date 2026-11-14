@@ -29,7 +29,7 @@
 Sync time on TEST MCP (12 requests) is ~13–23 s, almost all of it the deliberate 1 s pause
 between requests.
 
-## Pilot 1 (MEDIUM): Advancetech Solution (live, 14 Nov 2026, user's PC)
+## Pilot (the only one; one of the author's LARGEST clients): Advancetech Solution (live, 14 Nov 2026, user's PC)
 451 ledgers, 50 groups, 24 stock items, 5,265 vouchers (Apr 2025 – Mar 2026; books from Apr 2023).
 | Measure | Result | Target |
 |---|---|---|
@@ -56,11 +56,9 @@ Lesson: non-accounting voucher types (Delivery/Receipt Note, orders, rejections,
 reversing journal, physical stock) must be excluded everywhere; now one view enforces it.
 
 ## Still required before Phase 1 is "done" (needs the user)
-1. Three pilot clients (small, medium, largest): authorise each, then
-   `set ALLOW_LIVE=1` and `tallyguru sync "<company>"`. Record per client:
-   vouchers, sync time per month, peak RAM, TB match, and whether Tally slowed or froze.
-2. Repeat the largest pilot on a 4 GB PC, watching Tally's own RAM in Task Manager.
-3. Phase 1b benchmark against Dhananjay Gokhale's server (same PC, client, 10 questions).
+1. ~~Three pilots~~ — changed by the author: Advancetech Solution is the only pilot. TB: done (451/451).
+2. Repeat the Advancetech sync on a 4 GB PC, watching Tally's own RAM in Task Manager.
+3. ~~Phase 1b benchmark~~ — done (PHASE1B_RESULTS.md).
 
 ## Known limits / follow-ups
 - GST columns use ledgers under Duties & Taxes named *GST* until Phase 2 ledger mapping.

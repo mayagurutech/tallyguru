@@ -139,7 +139,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
 
 | # | Phase | Done when |
 |---|---|---|
-| 1 | Core: extraction, sync, DB, authorisation gate, feature screen | TB matches Tally on 3 pilots (small, medium, largest); RAM + freeze targets met on 4 GB PC |
+| 1 | Core: extraction, sync, DB, authorisation gate, feature screen | TB matches Tally on the pilot client (Advancetech Solution, one of the author's largest; changed 14 Nov 2026 by the author from 3 pilots); RAM + freeze targets met on 4 GB PC |
 | 1b | Benchmark vs Dhananjay's server: same PC, client, 10 questions; measure peak RAM (server + Tally), freezes, time/answer, tokens/question | Clearly better on RAM and tokens, else rethink |
 | 2 | Ledger mapping | Pilots fully mapped and confirmed |
 | 3 | Reports + owner MIS | Answers < 1 s; numbers match Tally |

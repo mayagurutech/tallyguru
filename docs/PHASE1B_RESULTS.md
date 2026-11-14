@@ -58,5 +58,5 @@ Fixed the same day; all figures in "Gaps closed" are on the full 12,517 vouchers
 - His server has write tools (off here); ours has none until Phase 5.
 - After a large change in Tally, our first answer waits for the sync (up to ~1 min on this
   client); his answers always query Tally directly.
-- Freeze behaviour can only be judged on the **largest** pilot; this was the medium one.
+- Advancetech is the only pilot (one of the author's largest clients); no freeze seen on either server. Still to check on a 4 GB PC.
 - Our month_summary answer (526 tokens) is slightly over the 500 target; trim in Phase 3.
