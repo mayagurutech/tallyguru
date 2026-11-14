@@ -23,6 +23,9 @@ func TestEveryKeyHasEnglishAndHindi(t *testing.T) {
 
 func TestEnglishLegalTextUnchanged(t *testing.T) {
 	// The English legal texts are the reference; they must equal the auth package's.
+	if T(EN, "self_declaration") != auth.SelfDeclaration {
+		t.Fatal("English self-declaration drifted from auth package")
+	}
 	if T(EN, "notice") != auth.Notice || T(EN, "disclaimer") != auth.Disclaimer || T(EN, "owner_declaration") != auth.OwnerDeclaration {
 		t.Fatal("English legal text drifted from auth package")
 	}

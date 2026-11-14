@@ -106,9 +106,12 @@ Portal data is manual download/upload (direct portal login is out of scope).
   notice text: "The Digital Personal Data Protection Act, 2023 applies to personal data in these books.
   Data the AI reads is sent to your AI service provider for processing. You must have written
   authorisation from the business before continuing."
-  Upload of signed letter (PDF/image) or saved email REQUIRED before sync. Store locally, encrypted,
-  with upload date, company name, file fingerprint. Business owners using their own books accept an
-  owner's declaration instead. Re-confirm every financial year.
+  Before sync the user must accept a typed SELF-CERTIFICATION that they hold written authorisation
+  from the business (changed 14 Nov 2026 by the author: upload was too hard for users).
+  Uploading the signed letter (PDF/image) or saved email is OPTIONAL, for the user's own record.
+  Store the record locally, encrypted, with date, company name, notice fingerprint and (if uploaded)
+  file fingerprint. Business owners using their own books accept an owner's declaration instead.
+  Re-confirm every financial year.
 - The tool cannot verify a letter is genuine; disclaimer must say legal responsibility stays with the user.
 - Provider-neutral wording everywhere (no "Anthropic"/"Claude" in user-facing legal text; a blank for
   the provider's name). Templates in /templates.

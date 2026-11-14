@@ -58,6 +58,21 @@ func TestLetterStoredEncrypted(t *testing.T) {
 	}
 }
 
+func TestSelfCertificationNeedsNoFile(t *testing.T) {
+	s := store(t)
+	if err := s.Add(Record{Company: "Advancetech Solution", Kind: Self, FY: FY(nov26), AcceptedAt: nov26}, nil); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Valid("Advancetech Solution", nov26)
+	if err != nil || r.Kind != Self || r.SHA256 != "" {
+		t.Fatalf("self-cert record: %+v %v", r, err)
+	}
+	files, _ := os.ReadDir(s.Dir)
+	if len(files) != 1 {
+		t.Fatalf("self-cert must store only the record, got %d files", len(files))
+	}
+}
+
 func TestYearlyReconfirm(t *testing.T) {
 	s := store(t)
 	s.Add(Record{Company: "TEST MCP", Kind: Owner, FY: "2026-27", AcceptedAt: nov26}, nil)

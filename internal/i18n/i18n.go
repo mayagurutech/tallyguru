@@ -39,6 +39,17 @@ my AI service provider for processing.`,
 कि ये व्यवसाय के अपने बहीखाते हैं, और मैं समझता/समझती हूँ कि AI जो डेटा पढ़ता है वह प्रोसेसिंग के लिए
 मेरे AI सेवा प्रदाता को भेजा जाता है।`,
 	},
+	"self_declaration": {
+		EN: `I confirm that I hold written authorisation from this business to access and process its
+accounting data with an AI assistant for the purpose agreed with them, and that I will produce
+it if asked. I understand data the AI reads is sent to my AI service provider for processing.`,
+		HI: `मैं पुष्टि करता/करती हूँ कि मेरे पास इस व्यवसाय की लिखित अनुमति है कि मैं उनके साथ तय उद्देश्य के लिए
+AI सहायक से उनका लेखा डेटा देख और प्रोसेस कर सकूँ, और माँगे जाने पर मैं वह अनुमति दिखाऊँगा/दिखाऊँगी।
+मैं समझता/समझती हूँ कि AI जो डेटा पढ़ता है वह प्रोसेसिंग के लिए मेरे AI सेवा प्रदाता को भेजा जाता है।`,
+	},
+	"self_heading":    {EN: "Your declaration:", HI: "आपकी घोषणा:"},
+	"pick_company":    {EN: "Companies open in TallyPrime:", HI: "TallyPrime में खुली कंपनियाँ:"},
+	"pick_number":     {EN: "Choose a company (number): ", HI: "कंपनी चुनें (संख्या): "},
 	"owner_heading":   {EN: "Owner's declaration:", HI: "मालिक की घोषणा:"},
 	"auth_file":       {EN: "Authorisation file: %s (%d bytes)", HI: "अनुमति फ़ाइल: %s (%d बाइट)"},
 	"type_agree":      {EN: "Type %s to accept and record this authorisation: ", HI: "स्वीकार करने और अनुमति दर्ज करने के लिए %s टाइप करें: "},

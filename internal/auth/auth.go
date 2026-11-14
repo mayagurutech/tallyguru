@@ -44,7 +44,13 @@ const (
 	Letter Kind = "letter" // signed letter: PDF or image
 	Email  Kind = "email"  // saved email: .eml or .msg
 	Owner  Kind = "owner"  // owner's declaration
+	Self   Kind = "self"   // professional's self-certification (default; no file needed)
 )
+
+// SelfDeclaration is typed-accepted by accountants/auditors instead of uploading a letter.
+const SelfDeclaration = `I confirm that I hold written authorisation from this business to access and process its
+accounting data with an AI assistant for the purpose agreed with them, and that I will produce
+it if asked. I understand data the AI reads is sent to my AI service provider for processing.`
 
 // Record is one accepted authorisation.
 type Record struct {
@@ -140,7 +146,7 @@ func (s Store) Records() ([]Record, error) {
 
 // Add stores a new record and, for letters/emails, the encrypted file itself.
 func (s Store) Add(r Record, evidence []byte) error {
-	if r.Kind != Owner {
+	if r.Kind.HasFile() {
 		if err := CheckEvidence(r.Kind, r.FileName, evidence); err != nil {
 			return err
 		}
@@ -152,7 +158,7 @@ func (s Store) Add(r Record, evidence []byte) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
-	if r.Kind != Owner {
+	if r.Kind.HasFile() {
 		c, err := s.Box.Seal(evidence, s.label()+":"+r.SHA256)
 		if err != nil {
 			return err
@@ -200,3 +206,6 @@ func (s Store) Valid(company string, now time.Time) (*Record, error) {
 	}
 	return nil, fmt.Errorf("no authorisation recorded for %q; run: tallyguru authorise %q", company, company)
 }
+
+// HasFile reports whether this kind carries an uploaded file.
+func (k Kind) HasFile() bool { return k == Letter || k == Email }

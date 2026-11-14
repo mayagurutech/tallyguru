@@ -33,8 +33,9 @@ Commands:
   setup                choose role profile and features
   ping                check TallyPrime answers on host:port
   companies            list companies open in TallyPrime
-  authorise "<company>" -letter <pdf|jpg|png> | -email <eml|msg> | -owner
-                       record the business's authorisation (required before sync, yearly)
+  authorise ["<company>"] [-owner | -letter <file> | -email <file>]
+                       confirm you hold the business's authorisation (required before
+                       sync, yearly). No company: pick from a list. Letter/email optional.
   sync "<company>"     copy books into the local database (month by month, incremental)
   forget "<company>"   permanently delete all local data for a company (asks to confirm)
 
