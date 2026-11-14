@@ -36,6 +36,7 @@ Commands:
   authorise "<company>" -letter <pdf|jpg|png> | -email <eml|msg> | -owner
                        record the business's authorisation (required before sync, yearly)
   sync "<company>"     copy books into the local database (month by month, incremental)
+  forget "<company>"   permanently delete all local data for a company (asks to confirm)
 
 Flags:
 `, version)
@@ -76,6 +77,8 @@ func main() {
 		err = runServe(*root)
 	case "setup":
 		err = runSetup(*root)
+	case "forget":
+		err = runForget(*root, strings.TrimSpace(flag.Arg(1)), store.Source(*source), os.Stdin)
 	case "authorise", "authorize":
 		err = runAuthorise(ctx, c, flag.Args()[1:], store.Source(*source), *root)
 	case "sync":
