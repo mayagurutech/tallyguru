@@ -43,6 +43,8 @@ func Core(e *Env) []mcp.Tool {
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
 		{Name: "outstanding_summary", Description: "Receivables or payables: total and top parties.",
 			InputSchema: schema(`"kind":{"type":"string","enum":["receivable","payable"]}`, `"top":{"type":"integer"}`), Handler: e.outstanding},
+		{Name: "month_summary", Description: "Month-wise sales, purchases, expenses, GST, receipts, payments.",
+			InputSchema: schema(`"months":{"type":"integer","description":"Last N months (default 12)"}`), Handler: e.monthSummary},
 	}
 }
 
@@ -297,7 +299,10 @@ func (e *Env) outstanding(a map[string]any) (string, error) {
 	if str(a, "kind") == "payable" {
 		group, title, sign = "Sundry Creditors", "Payables", 1
 	}
-	list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`) WHERE parent=? AND bal<>0 ORDER BY bal*? DESC`, group, sign)
+	// Includes ledgers in sub-groups of Sundry Debtors/Creditors.
+	list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`)
+		WHERE (parent = ?1 OR parent IN (SELECT name FROM group_anc WHERE ancestor = ?1))
+		AND bal<>0 ORDER BY bal*?2 DESC`, group, sign)
 	if err != nil {
 		return "", err
 	}
@@ -370,8 +375,17 @@ var partyGroups = map[string]bool{"Sundry Debtors": true, "Sundry Creditors": tr
 
 // show returns the name to send to the AI: a stable code in privacy mode for parties.
 func (e *Env) show(db *store.DB, name, parent string) string {
-	if !e.Cfg.PrivacyMode || !partyGroups[canonGroup(parent)] {
+	if !e.Cfg.PrivacyMode {
 		return name
+	}
+	if !partyGroups[canonGroup(parent)] {
+		// Sub-groups under debtors/creditors are parties too.
+		var n int
+		db.QueryRow(`SELECT COUNT(*) FROM group_anc WHERE name = ? COLLATE NOCASE
+			AND ancestor IN ('Sundry Debtors','Sundry Creditors')`, parent).Scan(&n)
+		if n == 0 {
+			return name
+		}
 	}
 	if c, err := db.PartyCode(name); err == nil {
 		return c

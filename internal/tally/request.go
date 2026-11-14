@@ -100,3 +100,21 @@ func VoucherRequest(company string, from, to time.Time, sinceAlterID int64) Coll
 	}
 	return r
 }
+
+// GroupRequest lists account groups (small; always full).
+func GroupRequest(company string) CollectionRequest {
+	return CollectionRequest{ID: "GuruGroups", Type: "Group", Company: company,
+		Fetch: []string{"Name", "Parent", "IsRevenue", "AffectsGrossProfit"}}
+}
+
+// VoucherTypeRequest lists voucher types with their base type.
+func VoucherTypeRequest(company string) CollectionRequest {
+	return CollectionRequest{ID: "GuruVchTypes", Type: "VoucherType", Company: company,
+		Fetch: []string{"Name", "Parent"}}
+}
+
+// StockItemRequest lists stock items with closing quantity and value.
+func StockItemRequest(company string) CollectionRequest {
+	return CollectionRequest{ID: "GuruStock", Type: "StockItem", Company: company,
+		Fetch: []string{"Name", "Parent", "BaseUnits", "ClosingBalance", "ClosingValue"}}
+}

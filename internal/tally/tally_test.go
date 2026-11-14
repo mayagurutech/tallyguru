@@ -133,3 +133,27 @@ func TestParseCompaniesAndError(t *testing.T) {
 		t.Error("expected tally error")
 	}
 }
+
+func TestParseGroupsTypesStock(t *testing.T) {
+	x := `<ENVELOPE><BODY><DESC><CMPINFO><GROUP>0</GROUP><STOCKITEM>0</STOCKITEM></CMPINFO></DESC><DATA><COLLECTION>
+<GROUP NAME="Sales Accounts"><PARENT>&#4; Primary</PARENT><ISREVENUE>Yes</ISREVENUE><AFFECTSGROSSPROFIT>Yes</AFFECTSGROSSPROFIT></GROUP>
+<GROUP NAME="Bank OD A/c"><PARENT>Loans (Liability)</PARENT></GROUP>
+<VOUCHERTYPE NAME="GST Sales"><PARENT>Sales</PARENT></VOUCHERTYPE>
+<STOCKITEM NAME="Steel Rod"><PARENT>Steel</PARENT><BASEUNITS>Kg</BASEUNITS><CLOSINGBALANCE> 120 Kg</CLOSINGBALANCE><CLOSINGVALUE>-6000.00</CLOSINGVALUE></STOCKITEM>
+</COLLECTION></DATA></BODY></ENVELOPE>`
+	var gs []Group
+	ParseGroups(NewSanitizer(strings.NewReader(x)), func(g Group) error { gs = append(gs, g); return nil })
+	if len(gs) != 2 || gs[0].Parent != "" || !gs[0].IsRevenue || gs[1].Parent != "Loans (Liability)" {
+		t.Fatalf("groups: %+v", gs)
+	}
+	var vt []VoucherType
+	ParseVoucherTypes(NewSanitizer(strings.NewReader(x)), func(v VoucherType) error { vt = append(vt, v); return nil })
+	if len(vt) != 1 || vt[0].Parent != "Sales" {
+		t.Fatalf("vtypes: %+v", vt)
+	}
+	var si []StockItem
+	ParseStockItems(NewSanitizer(strings.NewReader(x)), func(s StockItem) error { si = append(si, s); return nil })
+	if len(si) != 1 || si[0].ClosingQty != "120 Kg" || si[0].ClosingValue != -600000 {
+		t.Fatalf("stock: %+v", si)
+	}
+}

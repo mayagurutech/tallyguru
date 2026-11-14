@@ -112,6 +112,13 @@ func TestPrivacyMode(t *testing.T) {
 			t.Errorf("%s leaked or missing code:\n%s", name, out)
 		}
 	}
+	// A party in a sub-group of Sundry Debtors (itself under Current Assets) is coded too,
+	// and counted in outstanding.
+	db.ReplaceGroups([]tally.Group{{Name: "Current Assets"}, {Name: "Sundry Debtors", Parent: "Current Assets"},
+		{Name: "Mumbai Debtors", Parent: "Sundry Debtors"}})
+	if got := e.show(db, "Shah & Sons", "Mumbai Debtors"); got == "Shah & Sons" {
+		t.Error("sub-group party leaked its name in privacy mode")
+	}
 	// Non-party ledgers keep their names.
 	if out, _ := e.ledgerBalance(map[string]any{"ledger": "Cash"}); !strings.Contains(out, "Cash") {
 		t.Error("non-party ledger should keep its name")

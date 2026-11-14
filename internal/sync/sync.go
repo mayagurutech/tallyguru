@@ -63,6 +63,40 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 	st.Ledgers = len(ls)
 	say("ledgers: %d", len(ls))
 
+	// 1b. Groups, voucher types and stock items: small masters, always full.
+	var gs []tally.Group
+	var vts []tally.VoucherType
+	var sis []tally.StockItem
+	for _, m := range []struct {
+		req   tally.CollectionRequest
+		parse func(io.Reader) error
+	}{
+		{tally.GroupRequest(company), func(r io.Reader) error {
+			return tally.ParseGroups(r, func(g tally.Group) error { gs = append(gs, g); return nil })
+		}},
+		{tally.VoucherTypeRequest(company), func(r io.Reader) error {
+			return tally.ParseVoucherTypes(r, func(v tally.VoucherType) error { vts = append(vts, v); return nil })
+		}},
+		{tally.StockItemRequest(company), func(r io.Reader) error {
+			return tally.ParseStockItems(r, func(s tally.StockItem) error { sis = append(sis, s); return nil })
+		}},
+	} {
+		st.Requests++
+		if err := e.C.Do(ctx, m.req.Build(), m.parse); err != nil {
+			return st, fmt.Errorf("%s: %w", m.req.ID, err)
+		}
+	}
+	if err := e.DB.ReplaceGroups(gs); err != nil {
+		return st, err
+	}
+	if err := e.DB.ReplaceVoucherTypes(vts); err != nil {
+		return st, err
+	}
+	if err := e.DB.ReplaceStockItems(sis); err != nil {
+		return st, err
+	}
+	say("groups: %d, voucher types: %d, stock items: %d", len(gs), len(vts), len(sis))
+
 	// 2. Vouchers, one chunk at a time.
 	if o.To.IsZero() {
 		o.To = time.Now()
@@ -90,6 +124,11 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 		_, peak := metrics.RSS()
 		say("%s: %d fetched, %d deleted (RAM peak %.1f MB)", p.From.Format("Jan 2006")+weekSuffix(o.Weekly, p), f, d, peak)
 	}
+	t0 := time.Now()
+	if err := e.DB.RebuildSummaries(); err != nil {
+		return st, fmt.Errorf("summaries: %w", err)
+	}
+	say("summaries rebuilt in %s", time.Since(t0).Round(time.Millisecond))
 	st.Duration = time.Since(start)
 	_, st.PeakRSSMB = metrics.RSS()
 	e.DB.SetMeta("last_sync", time.Now().Format(time.RFC3339))

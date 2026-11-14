@@ -233,3 +233,73 @@ func ParseVouchers(r io.Reader, fn func(Voucher) error) error {
 		return fn(v)
 	})
 }
+
+// Group is an account group. Parent "" means primary.
+type Group struct {
+	Name, Parent                  string
+	IsRevenue, AffectsGrossProfit bool
+}
+
+type xGroup struct {
+	Name     string `xml:"NAME,attr"`
+	Parent   string `xml:"PARENT"`
+	Revenue  string `xml:"ISREVENUE"`
+	AffectGP string `xml:"AFFECTSGROSSPROFIT"`
+}
+
+// primaryParent normalises Tally's "&#4; Primary" (sanitised to " Primary") to "".
+func primaryParent(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "Primary" {
+		return ""
+	}
+	return p
+}
+
+// ParseGroups streams groups.
+func ParseGroups(r io.Reader, fn func(Group) error) error {
+	return each(r, "GROUP", func(x *xGroup) error {
+		return fn(Group{Name: x.Name, Parent: primaryParent(x.Parent), IsRevenue: yes(x.Revenue), AffectsGrossProfit: yes(x.AffectGP)})
+	})
+}
+
+// VoucherType maps a voucher type to its parent (base) type.
+type VoucherType struct{ Name, Parent string }
+
+type xVType struct {
+	Name   string `xml:"NAME,attr"`
+	Parent string `xml:"PARENT"`
+}
+
+// ParseVoucherTypes streams voucher types.
+func ParseVoucherTypes(r io.Reader, fn func(VoucherType) error) error {
+	return each(r, "VOUCHERTYPE", func(x *xVType) error {
+		return fn(VoucherType{Name: x.Name, Parent: primaryParent(x.Parent)})
+	})
+}
+
+// StockItem closing position. Quantity is kept as Tally's text (e.g. "10 Nos").
+type StockItem struct {
+	Name, Parent, Unit, ClosingQty string
+	ClosingValue                   Paise
+}
+
+type xStock struct {
+	Name  string `xml:"NAME,attr"`
+	Par   string `xml:"PARENT"`
+	Unit  string `xml:"BASEUNITS"`
+	Qty   string `xml:"CLOSINGBALANCE"`
+	Value string `xml:"CLOSINGVALUE"`
+}
+
+// ParseStockItems streams stock items.
+func ParseStockItems(r io.Reader, fn func(StockItem) error) error {
+	return each(r, "STOCKITEM", func(x *xStock) error {
+		v, err := ParseAmount(x.Value)
+		if err != nil {
+			return fmt.Errorf("stock item %q: %w", x.Name, err)
+		}
+		return fn(StockItem{Name: x.Name, Parent: primaryParent(x.Par), Unit: strings.TrimSpace(x.Unit),
+			ClosingQty: strings.TrimSpace(x.Qty), ClosingValue: v})
+	})
+}
