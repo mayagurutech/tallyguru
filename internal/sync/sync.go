@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 
 	"github.com/mayagurutech/tallyguru/internal/metrics"
@@ -18,6 +19,81 @@ type Options struct {
 	From, To time.Time // period; zero From = company's books-from date, zero To = today
 	Weekly   bool      // weekly chunks for large companies
 	Progress func(string)
+	// Set by Smart: skip the voucher sweep, or fetch only vouchers changed after an AlterID.
+	SkipVouchers bool
+	ChangedSince int64
+}
+
+// MaxQuickChanges caps the one-request "changed vouchers" path; more changes than this
+// use the monthly chunks so Tally never builds a big response.
+const MaxQuickChanges = 2000
+
+// Smart decides how much to fetch using the company's change counters (AltVchId, AltMstId):
+//   - nothing changed and last check matched: no request at all ("unchanged")
+//   - few voucher changes: masters + one request for changed vouchers ("quick")
+//   - first sync, many changes, or changes that cannot be explained (e.g. deletions): full
+//     monthly sweep ("full"). The trial-balance check afterwards catches anything missed.
+func (e *Engine) Smart(ctx context.Context, o Options, co tally.Company) (Stats, string, error) {
+	gi := func(k string) int64 { v, _ := e.DB.Meta(k); n, _ := strconv.ParseInt(v, 10, 64); return n }
+	prevV, prevM := gi("alt_vch_id"), gi("alt_mst_id")
+	tb, _ := e.DB.Meta("tb_status")
+	save := func() {
+		e.DB.SetMeta("alt_vch_id", strconv.FormatInt(co.AltVchID, 10))
+		e.DB.SetMeta("alt_mst_id", strconv.FormatInt(co.AltMstID, 10))
+	}
+	if prevV > 0 && prevV == co.AltVchID && prevM == co.AltMstID && tb == "ok" {
+		e.DB.SetMeta("last_sync", time.Now().Format(time.RFC3339))
+		return Stats{}, "unchanged", nil
+	}
+	mode := "full"
+	if prevV > 0 && tb == "ok" {
+		switch delta := co.AltVchID - prevV; {
+		case delta == 0:
+			o.SkipVouchers, mode = true, "masters only"
+		case delta > 0 && delta <= MaxQuickChanges:
+			o.ChangedSince, mode = prevV, "quick"
+		}
+	}
+	st, err := e.Run(ctx, o)
+	if err != nil {
+		return st, mode, err
+	}
+	// Quick path fetched fewer vouchers than the counter moved: something was deleted or
+	// edited more than once. Sweep months to mirror deletions exactly.
+	// (A voucher saved twice also moves the counter twice; the sweep is then harmless:
+	// unchanged months fetch nothing.)
+	if mode == "quick" && int64(st.Fetched) < co.AltVchID-prevV {
+		o.ChangedSince = 0
+		var st2 Stats
+		st2, err = e.Run(ctx, o)
+		st2.Requests += st.Requests
+		st, mode = st2, "quick + full sweep (possible deletions)"
+	}
+	if err == nil {
+		save()
+	}
+	return st, mode, err
+}
+
+// changed fetches vouchers altered/created after sinceAlterID in one request and upserts them.
+func (e *Engine) changed(ctx context.Context, company string, since int64, from, to time.Time) (int, error) {
+	tx, err := e.DB.BeginVouchers()
+	if err != nil {
+		return 0, err
+	}
+	err = e.C.Do(ctx, tally.ChangedVouchersRequest(company, since, from, to).Build(), func(r io.Reader) error {
+		return tally.ParseVouchers(r, func(v tally.Voucher) error {
+			if tx.N >= MaxQuickChanges*2 {
+				return fmt.Errorf("more changed vouchers than expected; use a full sync")
+			}
+			return tx.Put(v)
+		})
+	})
+	if err != nil {
+		tx.Rollback()
+		return 0, err
+	}
+	return tx.N, tx.Commit()
 }
 
 // Stats summarise a run.
@@ -49,10 +125,25 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 	}
 	company := e.DB.Label.Company
 
+	// 0. The whole synced period, stated in every request (Tally otherwise uses the
+	// company's current period and hides other years). Default: books-from date to the
+	// end of the financial year containing today.
+	if o.From.IsZero() {
+		bf, _ := e.DB.Meta("books_from")
+		t, err := time.Parse(time.DateOnly, bf)
+		if err != nil {
+			return st, fmt.Errorf("books-from date unknown; pass a From date")
+		}
+		o.From = t
+	}
+	if o.To.IsZero() {
+		o.To = FYEnd(time.Now())
+	}
+
 	// 1. Ledgers: always the full list (few fields, small), so deletions are caught.
 	var ls []tally.Ledger
 	st.Requests++
-	if err := e.C.Do(ctx, tally.LedgerRequest(company, 0).Build(), func(r io.Reader) error {
+	if err := e.C.Do(ctx, tally.LedgerRequest(company, o.From, o.To).Build(), func(r io.Reader) error {
 		return tally.ParseLedgers(r, func(l tally.Ledger) error { ls = append(ls, l); return nil })
 	}); err != nil {
 		return st, fmt.Errorf("ledgers: %w", err)
@@ -97,19 +188,23 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 	}
 	say("groups: %d, voucher types: %d, stock items: %d", len(gs), len(vts), len(sis))
 
-	// 2. Vouchers, one chunk at a time.
-	if o.To.IsZero() {
-		o.To = time.Now()
-	}
-	if o.From.IsZero() {
-		bf, _ := e.DB.Meta("books_from")
-		t, err := time.Parse(time.DateOnly, bf)
+	// 2. Vouchers, one chunk at a time (period was fixed above).
+	chunks := tally.Chunks(o.From, o.To, o.Weekly)
+	switch {
+	case o.SkipVouchers:
+		chunks = nil
+		say("vouchers unchanged in Tally; skipped")
+	case o.ChangedSince > 0:
+		chunks = nil
+		n, err := e.changed(ctx, company, o.ChangedSince, o.From, o.To)
+		st.Requests++
 		if err != nil {
-			return st, fmt.Errorf("books-from date unknown; pass a From date")
+			return st, fmt.Errorf("changed vouchers: %w", err)
 		}
-		o.From = t
+		st.Fetched += n
+		say("changed vouchers fetched: %d", n)
 	}
-	for _, p := range tally.Chunks(o.From, o.To, o.Weekly) {
+	for _, p := range chunks {
 		if err := ctx.Err(); err != nil {
 			return st, err
 		}
@@ -216,4 +311,13 @@ func (e *Engine) chunk(ctx context.Context, company string, p tally.Period) (fet
 // SetBooksFrom records the company's books-from date (from the company list).
 func SetBooksFrom(db *store.DB, t time.Time) error {
 	return db.SetMeta("books_from", t.Format(time.DateOnly))
+}
+
+// FYEnd returns 31 March of the Indian financial year containing t.
+func FYEnd(t time.Time) time.Time {
+	y := t.Year()
+	if t.Month() >= time.April {
+		y++
+	}
+	return time.Date(y, time.March, 31, 0, 0, 0, 0, time.UTC)
 }

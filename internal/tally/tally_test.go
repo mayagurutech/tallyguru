@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func d(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
@@ -27,7 +28,7 @@ func TestVoucherRequestBuild(t *testing.T) {
 	x := VoucherRequest("A & B <Co>", d("2025-04-01"), d("2025-04-30"), 120).Build()
 	for _, want := range []string{
 		"<SVCURRENTCOMPANY>A &amp; B &lt;Co&gt;</SVCURRENTCOMPANY>",
-		"<SVFROMDATE>20250401</SVFROMDATE>", "<SVTODATE>20250430</SVTODATE>",
+		`<SVFROMDATE TYPE="Date">1-Apr-2025</SVFROMDATE>`, `<SVTODATE TYPE="Date">30-Apr-2025</SVTODATE>`,
 		"<TYPE>Voucher</TYPE>", "<FILTER>GuruF0</FILTER>", "<FILTER>GuruF1</FILTER>",
 		`<SYSTEM TYPE="Formulae" NAME="GuruF0">$Date &gt;= $$Date:&quot;01-Apr-2025&quot; AND $Date &lt;= $$Date:&quot;30-Apr-2025&quot;</SYSTEM>`,
 		`<SYSTEM TYPE="Formulae" NAME="GuruF1">$AlterID &gt; 120</SYSTEM>`,
@@ -41,7 +42,7 @@ func TestVoucherRequestBuild(t *testing.T) {
 	if !strings.Contains(VoucherIDsRequest("X", d("2026-05-01"), d("2026-05-31")).Build(), `$$Date:&quot;31-May-2026&quot;`) {
 		t.Error("ID request missing date filter")
 	}
-	if strings.Contains(LedgerRequest("X", 0).Build(), "<FILTER>") {
+	if strings.Contains(LedgerRequest("X", d("2025-04-01"), d("2026-03-31")).Build(), "<FILTER>") {
 		t.Error("full ledger request should have no filter")
 	}
 }
@@ -155,5 +156,22 @@ func TestParseGroupsTypesStock(t *testing.T) {
 	ParseStockItems(NewSanitizer(strings.NewReader(x)), func(s StockItem) error { si = append(si, s); return nil })
 	if len(si) != 1 || si[0].ClosingQty != "120 Kg" || si[0].ClosingValue != -600000 {
 		t.Fatalf("stock: %+v", si)
+	}
+}
+
+func TestSanitizerRepairsInvalidUTF8(t *testing.T) {
+	// 0x96 = en dash and 0xA0 = nbsp in Windows-1252, invalid as UTF-8; ₹ and हि are valid.
+	in := "<V><NARRATION>Rent\x96Nov ₹500\xa0हि</NARRATION></V>"
+	b, _ := io.ReadAll(NewSanitizer(strings.NewReader(in)))
+	if !utf8.Valid(b) {
+		t.Fatalf("output still invalid UTF-8: %q", b)
+	}
+	if got, want := string(b), "<V><NARRATION>Rent–Nov ₹500 हि</NARRATION></V>"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	var vs []Voucher
+	x := `<ENVELOPE><VOUCHER><DATE>20260801</DATE><GUID>g</GUID><NARRATION>a` + "\x96" + `b</NARRATION></VOUCHER></ENVELOPE>`
+	if err := ParseVouchers(NewSanitizer(strings.NewReader(x)), func(v Voucher) error { vs = append(vs, v); return nil }); err != nil || len(vs) != 1 {
+		t.Fatalf("voucher with bad byte must parse: %v", err)
 	}
 }

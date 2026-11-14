@@ -79,6 +79,8 @@ type Company struct {
 	Name, GUID, GSTIN string
 	BooksFrom         time.Time
 	AlterID           int64
+	// Company-wide change counters: they rise whenever any voucher / master changes.
+	AltVchID, AltMstID int64
 }
 
 // LedgerLine is one accounting line of a voucher.
@@ -151,6 +153,8 @@ type xCompany struct {
 	BooksFrom string `xml:"BOOKSFROM"`
 	GSTIN     string `xml:"GSTREGISTRATIONNUMBER"`
 	AlterID   int64  `xml:"ALTERID"`
+	AltVch    int64  `xml:"ALTVCHID"`
+	AltMst    int64  `xml:"ALTMSTID"`
 }
 
 // ParseCompanies streams the company list response.
@@ -162,7 +166,7 @@ func ParseCompanies(r io.Reader, fn func(Company) error) error {
 		}
 		bf, _ := ParseDate(x.BooksFrom)
 		return fn(Company{Name: name, GUID: strings.TrimSpace(x.GUID), GSTIN: strings.TrimSpace(x.GSTIN),
-			BooksFrom: bf, AlterID: x.AlterID})
+			BooksFrom: bf, AlterID: x.AlterID, AltVchID: x.AltVch, AltMstID: x.AltMst})
 	})
 }
 

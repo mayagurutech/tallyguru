@@ -39,3 +39,10 @@ func TestSetupEnglishNoInstructions(t *testing.T) {
 		t.Errorf("English should send no instructions, got %q", s.Instructions)
 	}
 }
+
+func TestFlagsFirst(t *testing.T) {
+	got := strings.Join(flagsFirst([]string{"sync", "-full", "Advancetech Solution", "-source", "backup"}), "|")
+	if got != "-full|-source|backup|sync|Advancetech Solution" {
+		t.Fatalf("got %s", got)
+	}
+}

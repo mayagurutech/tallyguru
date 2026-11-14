@@ -10,14 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mayagurutech/tallyguru/internal/auth"
-	"github.com/mayagurutech/tallyguru/internal/config"
-	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/metrics"
 	"github.com/mayagurutech/tallyguru/internal/store"
-	"github.com/mayagurutech/tallyguru/internal/sync"
+	"github.com/mayagurutech/tallyguru/internal/syncjob"
 	"github.com/mayagurutech/tallyguru/internal/tally"
-	"github.com/mayagurutech/tallyguru/internal/tbcheck"
 )
 
 const version = "0.1.0-dev"
@@ -49,8 +45,12 @@ func main() {
 	port := flag.Int("port", 9000, "TallyPrime XML port")
 	source := flag.String("source", "live", "data source: live or backup")
 	weekly := flag.Bool("weekly", false, "sync in weekly chunks (large companies)")
+	full := flag.Bool("full", false, "force a full month-by-month sync (default: only what changed)")
 	root := flag.String("data", store.DefaultRoot(), "local data folder")
 	flag.Usage = usage
+	if len(os.Args) > 1 && os.Args[1] != "authorise" && os.Args[1] != "authorize" {
+		os.Args = append(os.Args[:1], flagsFirst(os.Args[1:])...)
+	}
 	flag.Parse()
 	if flag.NArg() < 1 {
 		usage()
@@ -83,7 +83,7 @@ func main() {
 	case "authorise", "authorize":
 		err = runAuthorise(ctx, c, flag.Args()[1:], store.Source(*source), *root)
 	case "sync":
-		err = runSync(ctx, c, strings.TrimSpace(flag.Arg(1)), store.Source(*source), *weekly, *root)
+		err = runSync(ctx, c, strings.TrimSpace(flag.Arg(1)), store.Source(*source), *weekly, *full, *root)
 	default:
 		usage()
 		os.Exit(2)
@@ -102,62 +102,37 @@ func companies(ctx context.Context, c *tally.Client) ([]tally.Company, error) {
 	return cs, err
 }
 
-func runSync(ctx context.Context, c *tally.Client, name string, src store.Source, weekly bool, root string) error {
+func runSync(ctx context.Context, c *tally.Client, name string, src store.Source, weekly, full bool, root string) error {
 	if name == "" {
 		return fmt.Errorf(`give the company name, e.g. sync "TEST MCP"`)
 	}
-	if src != store.Live && src != store.Backup {
-		return fmt.Errorf("source must be live or backup")
-	}
-	if err := config.CheckCompany(name); err != nil {
-		return err
-	}
-	cs, err := companies(ctx, c)
-	if err != nil {
-		return err
-	}
-	var co *tally.Company
-	for i := range cs {
-		if cs[i].Name == name {
-			co = &cs[i]
-		}
-	}
-	if co == nil {
-		return fmt.Errorf("company %q is not open in TallyPrime", name)
-	}
-	label := store.Label{Company: co.Name, GSTIN: co.GSTIN, Source: src}
-	box, err := crypt.LoadOrCreate(root)
-	if err != nil {
-		return err
-	}
-	rec, err := (auth.Store{Dir: label.Dir(root), Box: box}).Valid(co.Name, time.Now())
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Authorisation: %s, FY %s, recorded %s\n", rec.Kind, rec.FY, rec.AcceptedAt.Format("02-01-2006"))
-	db, err := store.Open(root, label)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if err := sync.SetBooksFrom(db, co.BooksFrom); err != nil {
-		return err
-	}
 	_, idlePeak := metrics.RSS()
-	fmt.Printf("Syncing %q (%s) into %s\n", co.Name, src, db.Path)
-	e := &sync.Engine{C: c, DB: db}
-	st, err := e.Run(ctx, sync.Options{Weekly: weekly, Progress: func(s string) { fmt.Println("  " + s) }})
-	if err != nil {
-		return err
+	t0 := time.Now()
+	res, err := syncjob.Run(ctx, c, syncjob.Job{Root: root, Company: name, Source: src, Weekly: weekly,
+		Full: full, Progress: func(s string) { fmt.Println(s) }})
+	if res.Mode != "" {
+		fmt.Printf("%s\n(total %s, RAM before sync %.1f MB)\n", res, time.Since(t0).Round(time.Millisecond), idlePeak)
 	}
-	fmt.Printf("Done: %s (RAM before sync %.1f MB)\n", st, idlePeak)
-	r, err := tbcheck.Run(db)
-	if err != nil {
-		return fmt.Errorf("trial-balance check: %w", err)
+	return err
+}
+
+// flagsFirst lets options follow the command (`sync -full "X"`): Go's flag package stops at
+// the first non-option, so options are moved to the front. Value options keep their value.
+func flagsFirst(args []string) []string {
+	takesValue := map[string]bool{"-host": true, "-port": true, "-source": true, "-data": true,
+		"--host": true, "--port": true, "--source": true, "--data": true}
+	var opts, rest []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if strings.HasPrefix(a, "-") && len(a) > 1 {
+			opts = append(opts, a)
+			if takesValue[a] && i+1 < len(args) {
+				opts = append(opts, args[i+1])
+				i++
+			}
+			continue
+		}
+		rest = append(rest, a)
 	}
-	fmt.Println(r)
-	if !r.OK() {
-		return fmt.Errorf("trial balance mismatch")
-	}
-	return nil
+	return append(opts, rest...)
 }

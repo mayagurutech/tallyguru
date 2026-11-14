@@ -33,8 +33,8 @@ func (f *fakeTally) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body := string(b)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	from := between(body, "<SVFROMDATE>", "<")
-	to := between(body, "<SVTODATE>", "<")
+	from := tdate(between(body, `<SVFROMDATE TYPE="Date">`, "<"))
+	to := tdate(between(body, `<SVTODATE TYPE="Date">`, "<"))
 	var out strings.Builder
 	out.WriteString("<ENVELOPE><BODY><DESC><CMPINFO><VOUCHER>0</VOUCHER></CMPINFO></DESC><DATA><COLLECTION>")
 	switch {
@@ -141,4 +141,13 @@ func TestStoreRefusesOtherCompanyInSameFolder(t *testing.T) {
 	if l.Dir(root) == (store.Label{Company: "TEST MCP", Source: store.Live}).Dir(root) {
 		t.Fatal("live and backup must use different folders")
 	}
+}
+
+// tdate converts Tally's "1-Apr-2026" to "20260401" for comparisons in the fake.
+func tdate(s string) string {
+	t, err := time.Parse("2-Jan-2006", s)
+	if err != nil {
+		return ""
+	}
+	return t.Format("20060102")
 }

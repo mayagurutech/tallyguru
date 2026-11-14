@@ -14,8 +14,11 @@ func xmlEscape(s string) string {
 	return r.Replace(s)
 }
 
-// TallyDate formats a date the way TallyPrime accepts in static variables (YYYYMMDD).
-func TallyDate(t time.Time) string { return t.Format("20060102") }
+// TallyDate formats a date for SVFROMDATE/SVTODATE. Observed on TallyPrime: "20260401" is
+// misread (it narrowed the period to a single day), while "1-Apr-2026" sets the period. Every
+// request must state its period: without it Tally uses the company's current period (Alt+F2)
+// and silently hides other years (pilot 1 showed 5,265 of 12,517 vouchers).
+func TallyDate(t time.Time) string { return t.Format("2-Jan-2006") }
 
 // CollectionRequest describes one inline-TDL collection export.
 type CollectionRequest struct {
@@ -37,8 +40,8 @@ func (c CollectionRequest) Build() string {
 		b.WriteString("<SVCURRENTCOMPANY>" + xmlEscape(c.Company) + "</SVCURRENTCOMPANY>")
 	}
 	if !c.From.IsZero() {
-		b.WriteString("<SVFROMDATE>" + TallyDate(c.From) + "</SVFROMDATE>")
-		b.WriteString("<SVTODATE>" + TallyDate(c.To) + "</SVTODATE>")
+		b.WriteString(`<SVFROMDATE TYPE="Date">` + TallyDate(c.From) + "</SVFROMDATE>")
+		b.WriteString(`<SVTODATE TYPE="Date">` + TallyDate(c.To) + "</SVTODATE>")
 	}
 	b.WriteString("</STATICVARIABLES><TDL><TDLMESSAGE>")
 	b.WriteString(`<COLLECTION NAME="` + xmlEscape(c.ID) + `" ISMODIFY="No">`)
@@ -60,17 +63,14 @@ func (c CollectionRequest) Build() string {
 // CompanyListRequest lists companies open in Tally.
 func CompanyListRequest() CollectionRequest {
 	return CollectionRequest{ID: "GuruCompanies", Type: "Company",
-		Fetch: []string{"Name", "GUID", "StartingFrom", "BooksFrom", "GSTRegistrationNumber", "AlterID"}}
+		Fetch: []string{"Name", "GUID", "StartingFrom", "BooksFrom", "GSTRegistrationNumber", "AlterID", "AltVchId", "AltMstId"}}
 }
 
-// LedgerRequest lists ledgers changed after sinceAlterID (0 = all).
-func LedgerRequest(company string, sinceAlterID int64) CollectionRequest {
-	r := CollectionRequest{ID: "GuruLedgers", Type: "Ledger", Company: company,
+// LedgerRequest lists all ledgers. The period [from,to] must cover the whole synced range:
+// ClosingBalance is computed by Tally for that period (without it, for the current period only).
+func LedgerRequest(company string, from, to time.Time) CollectionRequest {
+	return CollectionRequest{ID: "GuruLedgers", Type: "Ledger", Company: company, From: from, To: to,
 		Fetch: []string{"Name", "GUID", "Parent", "OpeningBalance", "ClosingBalance", "AlterID", "MasterID"}}
-	if sinceAlterID > 0 {
-		r.Filters = []string{fmt.Sprintf("$AlterID > %d", sinceAlterID)}
-	}
-	return r
 }
 
 // VoucherIDsRequest lists only GUID + AlterID for a period: a light request used to
@@ -80,10 +80,9 @@ func VoucherIDsRequest(company string, from, to time.Time) CollectionRequest {
 		Fetch: []string{"GUID", "AlterID", "Date"}, Filters: []string{dateFilter(from, to)}}
 }
 
-// dateFilter limits a Voucher collection to [from,to]. Observed on TallyPrime: a Voucher
-// collection IGNORES SVFROMDATE/SVTODATE and ##SVFromDate, returning every voucher; only
-// date literals in a filter formula limit it. Without this, every "monthly" request is a
-// full-year request (the freeze we must avoid). See docs/TALLY_NOTES.md.
+// dateFilter limits a Voucher collection to [from,to] with date literals. Kept in addition to
+// the SV period (belt and braces): early tests showed requests returning vouchers outside the
+// requested month when the period was sent in the wrong format. See docs/TALLY_NOTES.md.
 func dateFilter(from, to time.Time) string {
 	return fmt.Sprintf(`$Date >= $$Date:"%s" AND $Date <= $$Date:"%s"`, from.Format("02-Jan-2006"), to.Format("02-Jan-2006"))
 }
@@ -117,4 +116,13 @@ func VoucherTypeRequest(company string) CollectionRequest {
 func StockItemRequest(company string) CollectionRequest {
 	return CollectionRequest{ID: "GuruStock", Type: "StockItem", Company: company,
 		Fetch: []string{"Name", "Parent", "BaseUnits", "ClosingBalance", "ClosingValue"}}
+}
+
+// ChangedVouchersRequest lists vouchers altered or created after the given AlterID, across
+// all dates. Used only when the company's change counter shows a small number of changes,
+// so the response stays small (the caller caps it and otherwise falls back to monthly chunks).
+func ChangedVouchersRequest(company string, sinceAlterID int64, from, to time.Time) CollectionRequest {
+	r := VoucherRequest(company, from, to, sinceAlterID) // period = whole synced range
+	r.ID, r.Filters = "GuruChanged", []string{fmt.Sprintf("$AlterID > %d", sinceAlterID)}
+	return r
 }
