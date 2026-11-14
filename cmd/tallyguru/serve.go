@@ -11,6 +11,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/i18n"
 	"github.com/mayagurutech/tallyguru/internal/mask"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
+	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/tools"
 )
 
@@ -24,7 +25,7 @@ func buildServer(root string) (*mcp.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	env := &tools.Env{Root: root, Cfg: cfg, Box: box, Now: time.Now}
+	env := &tools.Env{Root: root, Cfg: cfg, Box: box, Now: time.Now, Tally: tally.NewClient(cfg.Host, cfg.Port)}
 	s := &mcp.Server{Name: "tally-mcp-by-guru", Version: version,
 		Instructions: i18n.T(i18n.Of(cfg.Language), "ai_instructions")}
 	if !cfg.NoMask {
@@ -37,8 +38,10 @@ func buildServer(root string) (*mcp.Server, error) {
 	return s, nil
 }
 
-// runServe speaks MCP on stdin/stdout. Reads only the local database: it never calls
-// Tally, so the AI app cannot load Tally. Logs go to stderr only.
+// runServe speaks MCP on stdin/stdout. Answers come from the local database. Before
+// answering about a live company it runs the same safe smart sync as the CLI (one small
+// request when nothing changed); the AI cannot send arbitrary requests to Tally.
+// Logs go to stderr only.
 func runServe(root string) error {
 	s, err := buildServer(root)
 	if err != nil {

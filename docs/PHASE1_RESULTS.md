@@ -41,6 +41,17 @@ between requests.
 | Summaries rebuild | 89–280 ms | — |
 | TB vs Tally | 1st sync: 8 of 451 ledgers differed → answers blocked (gate worked). Cause: 14 Delivery Notes counted as book entries. Fixed (acct_vouchers view). 2nd sync: **451/451 match, total 0.00** | Zero mismatch |
 
+**Correction (same day):** the run above covered only FY 2025-26 (5,265 vouchers). Tally limits
+requests to the company's current period unless the request states one, and our period dates
+were in a format Tally misread. Fixed (every request now states the full period). Re-run:
+| Measure | Result |
+|---|---|
+| Vouchers | **12,517** (Apr 2023 – Sep 2026), 451 ledgers, 5 open bills |
+| Full sync | ~1 min, 53–54 requests; server peak 38–40 MB; TallyPrime peak 195 MB; no hang |
+| Smart re-sync, nothing changed | **1 request, 177 ms** |
+| TB vs Tally | **451/451 match, total 0.00** |
+Also fixed on this pilot: invalid UTF-8 bytes in Tally's XML (now repaired, not fatal).
+
 Lesson: non-accounting voucher types (Delivery/Receipt Note, orders, rejections, memorandum,
 reversing journal, physical stock) must be excluded everywhere; now one view enforces it.
 

@@ -79,8 +79,13 @@ func TestAnswers(t *testing.T) {
 		t.Fatalf("trial balance:\n%s %v", tb, err)
 	}
 	lb, err := e.ledgerBalance(map[string]any{"ledger": "ram"})
-	if err != nil || !strings.Contains(lb, "Apr 2026 | 1 | 1,180.00 | 0.00") || !strings.Contains(lb, "Closing: 1,180.00 Dr") {
-		t.Fatalf("ledger balance:\n%s %v", lb, err)
+	if err != nil || !strings.Contains(lb, "closing 1,180.00 Dr") || !strings.Contains(lb, "| 1 entry") || strings.Contains(lb, "Month |") {
+		t.Fatalf("ledger balance (concise):\n%s %v", lb, err)
+	}
+	lb, err = e.ledgerBalance(map[string]any{"ledger": "ram", "monthly": true, "entries": float64(5)})
+	if err != nil || !strings.Contains(lb, "Apr 2026 | 1 | 1,180.00 | 0.00") ||
+		!strings.Contains(lb, "03-04-2026 |  | - | Sales | 1,180.00 Dr") {
+		t.Fatalf("ledger balance (monthly + entries):\n%s %v", lb, err)
 	}
 	os, err := e.outstanding(map[string]any{"kind": "receivable"})
 	if err != nil || !strings.Contains(os, "1,180.00 from 1 party") {
@@ -126,6 +131,25 @@ func TestPrivacyMode(t *testing.T) {
 	// Code is stable.
 	if c, _ := db.PartyCode("Ram Traders"); c != "P001" {
 		t.Errorf("code changed: %s", c)
+	}
+}
+
+func TestBillAgeing(t *testing.T) {
+	e, db := env(t)
+	authorise(t, e)
+	tbcheck.Run(db)
+	db.ReplaceBills([]tally.Bill{
+		{Name: "INV/1", Party: "Ram Traders", Date: now.AddDate(0, 0, -10), Closing: -100000},
+		{Name: "INV/2", Party: "Ram Traders", Date: now.AddDate(0, 0, -200), Closing: -18000},
+	})
+	out, err := e.outstanding(map[string]any{"kind": "receivable"})
+	if err != nil || !strings.Contains(out, "1,180.00 in 2 bills") || !strings.Contains(out, "0-30 | 1 | 1,000.00") ||
+		!strings.Contains(out, "181-365 | 1 | 180.00") || !strings.Contains(out, "Ram Traders | INV/1") {
+		t.Fatalf("ageing:\n%s %v", out, err)
+	}
+	e.Cfg.PrivacyMode = true
+	if out, _ = e.outstanding(map[string]any{"kind": "receivable"}); strings.Contains(out, "Ram") {
+		t.Fatalf("privacy mode leaked party in bills:\n%s", out)
 	}
 }
 

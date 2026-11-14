@@ -57,6 +57,8 @@ type Config struct {
 	NoMask bool `json:"no_mask,omitempty"`
 	// PrivacyMode replaces party names with codes (P001...) in AI answers.
 	PrivacyMode bool `json:"privacy_mode"`
+	// NoAutoRefresh switches OFF the quick check with Tally before answering (on by default).
+	NoAutoRefresh bool `json:"no_auto_refresh,omitempty"`
 }
 
 // Default is used before setup has run: core only, read-only.

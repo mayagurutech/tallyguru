@@ -158,6 +158,7 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 	var gs []tally.Group
 	var vts []tally.VoucherType
 	var sis []tally.StockItem
+	var bills []tally.Bill
 	for _, m := range []struct {
 		req   tally.CollectionRequest
 		parse func(io.Reader) error
@@ -168,8 +169,11 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 		{tally.VoucherTypeRequest(company), func(r io.Reader) error {
 			return tally.ParseVoucherTypes(r, func(v tally.VoucherType) error { vts = append(vts, v); return nil })
 		}},
-		{tally.StockItemRequest(company), func(r io.Reader) error {
+		{tally.StockItemRequest(company, o.From, o.To), func(r io.Reader) error {
 			return tally.ParseStockItems(r, func(s tally.StockItem) error { sis = append(sis, s); return nil })
+		}},
+		{tally.BillRequest(company, o.From, o.To), func(r io.Reader) error {
+			return tally.ParseBills(r, func(b tally.Bill) error { bills = append(bills, b); return nil })
 		}},
 	} {
 		st.Requests++
@@ -186,7 +190,10 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 	if err := e.DB.ReplaceStockItems(sis); err != nil {
 		return st, err
 	}
-	say("groups: %d, voucher types: %d, stock items: %d", len(gs), len(vts), len(sis))
+	if err := e.DB.ReplaceBills(bills); err != nil {
+		return st, err
+	}
+	say("groups: %d, voucher types: %d, stock items: %d, open bills: %d", len(gs), len(vts), len(sis), len(bills))
 
 	// 2. Vouchers, one chunk at a time (period was fixed above).
 	chunks := tally.Chunks(o.From, o.To, o.Weekly)

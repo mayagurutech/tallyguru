@@ -19,6 +19,8 @@ CREATE VIEW acct_vouchers AS SELECT * FROM vouchers WHERE optional = 0 AND type 
   SELECT name FROM vtype_base WHERE base IN ('Delivery Note','Receipt Note','Sales Order',
   'Purchase Order','Rejections In','Rejections Out','Memorandum','Reversing Journal',
   'Physical Stock','Job Work In Order','Job Work Out Order','Material In','Material Out'));
+CREATE TABLE IF NOT EXISTS bills (party TEXT NOT NULL, name TEXT NOT NULL, bill_date TEXT NOT NULL, closing INTEGER NOT NULL, advance INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_bills_party ON bills(party);
 CREATE TABLE IF NOT EXISTS stock_items (name TEXT PRIMARY KEY, parent TEXT NOT NULL, unit TEXT NOT NULL, closing_qty TEXT NOT NULL, closing_value INTEGER NOT NULL);
 `
 
@@ -96,5 +98,18 @@ func (s *DB) ReplaceStockItems(ss []tally.StockItem) error {
 		func(i int) []any {
 			x := ss[i]
 			return []any{x.Name, x.Parent, x.Unit, x.ClosingQty, int64(x.ClosingValue)}
+		})
+}
+
+// ReplaceBills stores Tally's outstanding bills.
+func (s *DB) ReplaceBills(bs []tally.Bill) error {
+	return replaceAll(s.DB, `DELETE FROM bills`, `INSERT INTO bills VALUES(?,?,?,?,?)`, len(bs),
+		func(i int) []any {
+			b := bs[i]
+			d := ""
+			if !b.Date.IsZero() {
+				d = b.Date.Format("2006-01-02")
+			}
+			return []any{b.Party, b.Name, d, int64(b.Closing), b2i(b.Advance)}
 		})
 }

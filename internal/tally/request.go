@@ -113,8 +113,8 @@ func VoucherTypeRequest(company string) CollectionRequest {
 }
 
 // StockItemRequest lists stock items with closing quantity and value.
-func StockItemRequest(company string) CollectionRequest {
-	return CollectionRequest{ID: "GuruStock", Type: "StockItem", Company: company,
+func StockItemRequest(company string, from, to time.Time) CollectionRequest {
+	return CollectionRequest{ID: "GuruStock", Type: "StockItem", Company: company, From: from, To: to,
 		Fetch: []string{"Name", "Parent", "BaseUnits", "ClosingBalance", "ClosingValue"}}
 }
 
@@ -125,4 +125,11 @@ func ChangedVouchersRequest(company string, sinceAlterID int64, from, to time.Ti
 	r := VoucherRequest(company, from, to, sinceAlterID) // period = whole synced range
 	r.ID, r.Filters = "GuruChanged", []string{fmt.Sprintf("$AlterID > %d", sinceAlterID)}
 	return r
+}
+
+// BillRequest lists Tally's outstanding bills (bill-wise parties) for the period.
+// Small: one row per open bill, computed by Tally.
+func BillRequest(company string, from, to time.Time) CollectionRequest {
+	return CollectionRequest{ID: "GuruBills", Type: "Bill", Company: company, From: from, To: to,
+		Fetch: []string{"Name", "Parent", "BillDate", "ClosingBalance", "IsAdvance"}}
 }

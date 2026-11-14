@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -13,15 +14,96 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/store"
+	"github.com/mayagurutech/tallyguru/internal/syncjob"
+	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/tbcheck"
 )
 
 // Env is what tools need.
 type Env struct {
-	Root string
-	Cfg  config.Config
-	Box  *crypt.Box
-	Now  func() time.Time
+	Root  string
+	Cfg   config.Config
+	Box   *crypt.Box
+	Now   func() time.Time
+	Tally *tally.Client // nil: never contact Tally (tests, backups)
+
+	checked map[string]time.Time // last quick check per company folder
+	note    string               // appended to the current answer (e.g. stale data)
+}
+
+// RefreshEvery is how old the last check may be before an answer triggers a quick check.
+const RefreshEvery = 60 * time.Second
+
+// refresh runs the smart sync before answering about a live company, so answers are as
+// fresh as Tally. Unchanged books cost one small request. On failure the answer still comes
+// from the last sync, with a note saying how old it is.
+func (e *Env) refresh(l store.Label) {
+	if e.Tally == nil || e.Cfg.NoAutoRefresh || l.Source != store.Live {
+		return
+	}
+	if e.checked == nil {
+		e.checked = map[string]time.Time{}
+	}
+	k := l.Dir(e.Root)
+	if time.Since(e.checked[k]) < RefreshEvery {
+		return
+	}
+	e.checked[k] = time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	res, err := syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: l.Company, Source: l.Source})
+	switch {
+	case err != nil && res.Mode == "":
+		e.note = fmt.Sprintf("Note: could not check Tally (%v); figures are as of the last sync.", err)
+	case err == nil && res.Mode != "unchanged":
+		e.note = fmt.Sprintf("Note: refreshed from Tally first (%s, %d vouchers updated).", res.Mode, res.Stats.Fetched)
+	}
+}
+
+// withNote wraps a handler so any refresh note is appended to its answer.
+func (e *Env) withNote(h func(map[string]any) (string, error)) func(map[string]any) (string, error) {
+	return func(a map[string]any) (string, error) {
+		e.note = ""
+		s, err := h(a)
+		if e.note != "" && err == nil {
+			s += "\n" + e.note
+		}
+		return s, err
+	}
+}
+
+func (e *Env) syncNow(a map[string]any) (string, error) {
+	ls, err := store.List(e.Root)
+	if err != nil {
+		return "", err
+	}
+	want := strings.ToLower(str(a, "company"))
+	var l *store.Label
+	for i := range ls {
+		if ls[i].Source == store.Live && (want == "" && len(ls) == 1 || strings.EqualFold(ls[i].Company, want) ||
+			want != "" && strings.Contains(strings.ToLower(ls[i].Company), want)) {
+			l = &ls[i]
+		}
+	}
+	if l == nil {
+		return "", fmt.Errorf("say which live company to sync")
+	}
+	if e.Tally == nil {
+		return "", fmt.Errorf("syncing is not available here")
+	}
+	full, _ := a["full"].(bool)
+	t0 := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	res, err := syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: l.Company, Source: l.Source, Full: full})
+	if e.checked == nil {
+		e.checked = map[string]time.Time{}
+	}
+	e.checked[l.Dir(e.Root)] = time.Now()
+	if err != nil && res.Mode == "" {
+		return "", err
+	}
+	return fmt.Sprintf("%s\n(%s)", res, time.Since(t0).Round(time.Millisecond)), nil
 }
 
 const companyProp = `"company":{"type":"string","description":"Company name (optional if only one)"}`
@@ -32,15 +114,26 @@ func schema(props ...string) json.RawMessage {
 
 // Core returns the Phase 1 core tools.
 func Core(e *Env) []mcp.Tool {
+	ts := e.core()
+	for i := range ts {
+		ts[i].Handler = e.withNote(ts[i].Handler)
+	}
+	return ts
+}
+
+func (e *Env) core() []mcp.Tool {
 	return []mcp.Tool{
+		{Name: "sync_now", Description: "Refresh a live company from Tally now (only what changed).",
+			InputSchema: schema(`"full":{"type":"boolean","description":"Full re-check of all months"}`), Handler: e.syncNow},
 		{Name: "company_list", Description: "List synced companies with source, last sync and check status.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), Handler: e.companyList},
 		{Name: "sync_status", Description: "Sync and trial-balance check status for a company.",
 			InputSchema: schema(), Handler: e.syncStatus},
 		{Name: "trial_balance", Description: "Trial balance by group (Dr/Cr), matched with Tally.",
 			InputSchema: schema(`"group":{"type":"string","description":"Show ledgers of this group"}`, `"top":{"type":"integer"}`), Handler: e.trialBalance},
-		{Name: "ledger_balance", Description: "One ledger: opening, debits, credits, closing, month-wise movement.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
+		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals. Optional month-wise table and last N entries.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"},` +
+				`"monthly":{"type":"boolean"},"entries":{"type":"integer","description":"Last N entries"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
 		{Name: "outstanding_summary", Description: "Receivables or payables: total and top parties.",
 			InputSchema: schema(`"kind":{"type":"string","enum":["receivable","payable"]}`, `"top":{"type":"integer"}`), Handler: e.outstanding},
 		{Name: "month_summary", Description: "Month-wise sales, purchases, expenses, GST, receipts, payments.",
@@ -99,6 +192,7 @@ func (e *Env) open(a map[string]any, needTB bool) (*store.DB, error) {
 	if _, err := (auth.Store{Dir: l.Dir(e.Root), Box: e.Box}).Valid(l.Company, e.Now()); err != nil {
 		return nil, err
 	}
+	e.refresh(l)
 	db, err := store.Open(e.Root, l)
 	if err != nil {
 		return nil, err
@@ -262,6 +356,12 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 		}
 	}
 	shownName := e.show(db, name, parent) // before opening a cursor (single DB connection)
+	type month struct {
+		m       string
+		d, c    int64
+		entries int
+	}
+	var ms []month
 	rows, err := db.Query(`SELECT substr(v.date,1,7), SUM(CASE WHEN vl.amount<0 THEN -vl.amount ELSE 0 END),
 		SUM(CASE WHEN vl.amount>0 THEN vl.amount ELSE 0 END), COUNT(*)
 		FROM vlines vl JOIN acct_vouchers v ON v.guid=vl.voucher_guid
@@ -269,23 +369,81 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer rows.Close()
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s (under %s)\nOpening: %s\nMonth | Entries | Dr | Cr\n", shownName, dash(parent), side(opening))
-	var dr, cr int64
-	bal := opening
-	n := 0
 	for rows.Next() {
-		var m string
-		var d, c int64
-		var k int
-		rows.Scan(&m, &d, &c, &k)
-		dr, cr, n = dr+d, cr+c, n+k
-		bal += c - d
-		t, _ := time.Parse("2006-01", m)
-		fmt.Fprintf(&b, "%s | %d | %s | %s\n", t.Format("Jan 2006"), k, amt(d), amt(c))
+		var x month
+		rows.Scan(&x.m, &x.d, &x.c, &x.entries)
+		ms = append(ms, x)
 	}
-	fmt.Fprintf(&b, "Total | %d | %s | %s\nClosing: %s", n, amt(dr), amt(cr), side(bal))
+	rows.Close()
+	var dr, cr int64
+	n := 0
+	for _, x := range ms {
+		dr, cr, n = dr+x.d, cr+x.c, n+x.entries
+	}
+	bal := opening + cr - dr
+
+	var b strings.Builder
+	// Default answer is one short block; month-wise and entries only when asked.
+	fmt.Fprintf(&b, "%s (under %s): closing %s\nOpening %s | Dr %s | Cr %s | %d entries",
+		shownName, dash(parent), side(bal), side(opening), amt(dr), amt(cr), n)
+	if n == 1 {
+		s := strings.Replace(b.String(), "| 1 entries", "| 1 entry", 1)
+		b.Reset()
+		b.WriteString(s)
+	}
+	if len(ms) > 0 {
+		f, _ := time.Parse("2006-01", ms[0].m)
+		l, _ := time.Parse("2006-01", ms[len(ms)-1].m)
+		fmt.Fprintf(&b, " (%s to %s)", f.Format("Jan 2006"), l.Format("Jan 2006"))
+	}
+	if on, _ := a["monthly"].(bool); on {
+		b.WriteString("\nMonth | Entries | Dr | Cr")
+		for _, x := range ms {
+			t, _ := time.Parse("2006-01", x.m)
+			fmt.Fprintf(&b, "\n%s | %d | %s | %s", t.Format("Jan 2006"), x.entries, amt(x.d), amt(x.c))
+		}
+	}
+	if k, ok := a["entries"].(float64); ok && k >= 1 {
+		s, err := e.lastEntries(db, name, min(int(k), 50))
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(s)
+	}
+	return b.String(), nil
+}
+
+// lastEntries lists the latest k entries of a ledger, newest first, each with its main
+// opposite ledger (the largest other line in that voucher).
+func (e *Env) lastEntries(db *store.DB, ledger string, k int) (string, error) {
+	type ent struct {
+		date, typ, num, other, otherParent string
+		amt                                int64
+	}
+	var es []ent
+	rows, err := db.Query(`SELECT v.date, v.type, v.number, vl.amount,
+		COALESCE((SELECT o.ledger FROM vlines o WHERE o.voucher_guid = v.guid AND o.ledger <> ?1
+		          ORDER BY ABS(o.amount) DESC LIMIT 1), ''),
+		COALESCE((SELECT l.parent FROM vlines o JOIN ledgers l ON l.name = o.ledger
+		          WHERE o.voucher_guid = v.guid AND o.ledger <> ?1 ORDER BY ABS(o.amount) DESC LIMIT 1), '')
+		FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
+		WHERE vl.ledger = ?1 ORDER BY v.date DESC, v.alter_id DESC LIMIT ?2`, ledger, k)
+	if err != nil {
+		return "", err
+	}
+	for rows.Next() {
+		var x ent
+		rows.Scan(&x.date, &x.typ, &x.num, &x.amt, &x.other, &x.otherParent)
+		es = append(es, x)
+	}
+	rows.Close() // before show(), which may query
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nLast %d entries:\nDate | Type | No. | Against | Amount", len(es))
+	for _, x := range es {
+		t, _ := time.Parse(time.DateOnly, x.date)
+		fmt.Fprintf(&b, "\n%s | %s | %s | %s | %s", t.Format("02-01-2006"), x.typ, dash(x.num),
+			dash(e.show(db, x.other, x.otherParent)), side(x.amt))
+	}
 	return b.String(), nil
 }
 
@@ -330,7 +488,76 @@ func (e *Env) outstanding(a map[string]any) (string, error) {
 	if nadv > 0 {
 		fmt.Fprintf(&b, "Opposite balances (advances): %s from %s\n", amt(adv), parties(nadv))
 	}
-	b.WriteString("Note: balances only; bill-wise ageing comes with Reports.")
+	s, err := e.billAgeing(db, group, sign)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(s)
+	return b.String(), nil
+}
+
+// billAgeing adds bill-wise ageing for parties Tally tracks bill-wise (from Tally's own
+// outstanding bills, synced each time). Parties not tracked bill-wise stay balance-only.
+func (e *Env) billAgeing(db *store.DB, group string, sign int64) (string, error) {
+	type bill struct {
+		party, name, date string
+		amt               int64
+	}
+	var bs []bill
+	rows, err := db.Query(`SELECT b.party, b.name, b.bill_date, b.closing * ?2 FROM bills b JOIN ledgers l ON l.name = b.party
+		WHERE (l.parent = ?1 OR l.parent IN (SELECT name FROM group_anc WHERE ancestor = ?1)) AND b.closing * ?2 > 0
+		ORDER BY b.closing * ?2 DESC`, group, sign)
+	if err != nil {
+		return "", err
+	}
+	for rows.Next() {
+		var x bill
+		rows.Scan(&x.party, &x.name, &x.date, &x.amt)
+		bs = append(bs, x)
+	}
+	rows.Close()
+	if len(bs) == 0 {
+		return "No bill-wise details in Tally for these parties (balances only).", nil
+	}
+	buckets := []struct {
+		label string
+		max   int
+	}{{"0-30", 30}, {"31-60", 60}, {"61-90", 90}, {"91-180", 180}, {"181-365", 365}, {"over 365", 1 << 30}}
+	sums := make([]int64, len(buckets))
+	counts := make([]int, len(buckets))
+	today := e.Now()
+	age := func(d string) int {
+		t, err := time.Parse(time.DateOnly, d)
+		if err != nil {
+			return 1 << 29
+		}
+		return int(today.Sub(t).Hours() / 24)
+	}
+	var tot int64
+	for _, x := range bs {
+		days := age(x.date)
+		for i, bk := range buckets {
+			if days <= bk.max {
+				sums[i] += x.amt
+				counts[i]++
+				break
+			}
+		}
+		tot += x.amt
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Bill-wise (Tally's open bills): %s in %d bills\nAge (days) | Bills | Amount", amt(tot), len(bs))
+	for i, bk := range buckets {
+		if counts[i] > 0 {
+			fmt.Fprintf(&b, "\n%s | %d | %s", bk.label, counts[i], amt(sums[i]))
+		}
+	}
+	k := min(5, len(bs))
+	fmt.Fprintf(&b, "\nLargest %d bills:\nParty | Bill | Date | Days | Amount", k)
+	for _, x := range bs[:k] {
+		t, _ := time.Parse(time.DateOnly, x.date)
+		fmt.Fprintf(&b, "\n%s | %s | %s | %d | %s", e.show(db, x.party, group), x.name, t.Format("02-01-2006"), age(x.date), amt(x.amt))
+	}
 	return b.String(), nil
 }
 

@@ -307,3 +307,31 @@ func ParseStockItems(r io.Reader, fn func(StockItem) error) error {
 			ClosingQty: strings.TrimSpace(x.Qty), ClosingValue: v})
 	})
 }
+
+// Bill is one outstanding bill. Closing uses Tally's sign (negative = Dr, i.e. receivable).
+type Bill struct {
+	Name, Party string
+	Date        time.Time
+	Closing     Paise
+	Advance     bool
+}
+
+type xBill struct {
+	Name    string `xml:"NAME,attr"`
+	Parent  string `xml:"PARENT"`
+	Date    string `xml:"BILLDATE"`
+	Closing string `xml:"CLOSINGBALANCE"`
+	Advance string `xml:"ISADVANCE"`
+}
+
+// ParseBills streams bills.
+func ParseBills(r io.Reader, fn func(Bill) error) error {
+	return each(r, "BILL", func(x *xBill) error {
+		c, err := ParseAmount(x.Closing)
+		if err != nil {
+			return fmt.Errorf("bill %q: %w", x.Name, err)
+		}
+		d, _ := ParseDate(x.Date)
+		return fn(Bill{Name: x.Name, Party: strings.TrimSpace(x.Parent), Date: d, Closing: c, Advance: yes(x.Advance)})
+	})
+}

@@ -175,3 +175,16 @@ func TestSanitizerRepairsInvalidUTF8(t *testing.T) {
 		t.Fatalf("voucher with bad byte must parse: %v", err)
 	}
 }
+
+func TestParseBills(t *testing.T) {
+	x := `<ENVELOPE><DESC><CMPINFO><BILL>0</BILL></CMPINFO></DESC><DATA><COLLECTION>
+<BILL NAME="INV/12"><BILLDATE TYPE="Date">20260105</BILLDATE><PARENT>Ram Traders</PARENT><CLOSINGBALANCE>-11800.00</CLOSINGBALANCE><ISADVANCE>No</ISADVANCE></BILL>
+</COLLECTION></DATA></ENVELOPE>`
+	var bs []Bill
+	if err := ParseBills(strings.NewReader(x), func(b Bill) error { bs = append(bs, b); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(bs) != 1 || bs[0].Name != "INV/12" || bs[0].Party != "Ram Traders" || bs[0].Closing != -1180000 || !bs[0].Date.Equal(d("2026-01-05")) {
+		t.Fatalf("bills: %+v", bs)
+	}
+}

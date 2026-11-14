@@ -36,11 +36,27 @@ His server ran with `BLOCK_WRITE=1`. Tokens ≈ characters / 4.
 Brief §8 pass criterion for 1b: "clearly better on RAM and tokens". **Met on the medium pilot**
 (RAM ~33× lower peak, tokens 9–18× lower, tool definitions 12× lower).
 
+## Gaps closed (same day, re-run of our side)
+| His advantage | What we built | Result |
+|---|---|---|
+| Live data, no sync | Smart sync on Tally's change counters (AltVchId/AltMstId) + automatic quick check before answering (≤ every 60 s) + `sync_now` tool | Unchanged books: 1 request, **177 ms**; all 10 answers incl. the check: **1.3 s** |
+| Tiny single balances | `ledger_balance` concise by default; month-wise and last N entries on request | Bank 181 → **38**, cash 151 → **33** tokens |
+| Bill-wise outstanding | Sync Tally's own open-bills list; ageing buckets + largest bills; privacy codes apply | Debtors **239** tokens incl. ageing (his: 218 JSON, no ageing) |
+| Ledger statement | `entries: N` option (newest first, with opposite ledger) | Last 10 entries **196** tokens (his full statement 22,526) |
+| Write tools | Not built: brief schedules writes for Phase 5, tested only on TEST MCP | — |
+
+After fixes: tool definitions 524 tokens (7 tools), all 10 answers **2,719 tokens**, server peak
+23 MB. A bug found while doing this (the period issue below) was also fixed.
+
+**Correction:** the first run of this benchmark used our data for FY 2025-26 only (5,265 of
+12,517 vouchers) because Tally limits requests to its current period unless the period is stated.
+Fixed the same day; all figures in "Gaps closed" are on the full 12,517 vouchers.
+
 ## Fair notes (where his server is better or the comparison is limited)
-- His answers are live from Tally with no sync step; ours need a sync (~3 min on this client,
-  mostly the safety pause) and are as fresh as the last sync.
-- His single-value tools (ledger-balance) are tinier than ours.
-- His outstanding is bill-wise; ours is balance-only until Reports (Phase 3).
+- His single-value tools are still tinier (4–5 tokens vs our 33–38, which include opening,
+  totals and period).
 - His server has write tools (off here); ours has none until Phase 5.
+- After a large change in Tally, our first answer waits for the sync (up to ~1 min on this
+  client); his answers always query Tally directly.
 - Freeze behaviour can only be judged on the **largest** pilot; this was the medium one.
 - Our month_summary answer (526 tokens) is slightly over the 500 target; trim in Phase 3.

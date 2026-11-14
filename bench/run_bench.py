@@ -128,7 +128,7 @@ def questions(which, n):
         3: ("ledger_balance", {"ledger": n["cash"]}), 4: ("outstanding_summary", {"kind": "receivable"}),
         5: ("outstanding_summary", {"kind": "payable"}), 6: ("month_summary", {}),
         7: ("trial_balance", {"group": "Duties & Taxes"}), 8: ("month_summary", {}),
-        9: ("ledger_balance", {"ledger": n["party"]}), 10: ("month_summary", {}),
+        9: ("ledger_balance", {"ledger": n["party"], "entries": 10}), 10: ("month_summary", {}),
     }
     c = {"targetCompany": COMPANY}
     his = {
