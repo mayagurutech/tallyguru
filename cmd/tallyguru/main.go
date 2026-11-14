@@ -8,8 +8,11 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/mayagurutech/tallyguru/internal/auth"
 	"github.com/mayagurutech/tallyguru/internal/config"
+	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/metrics"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/sync"
@@ -28,6 +31,8 @@ Usage: tallyguru [flags] <command>
 Commands:
   ping                 check TallyPrime answers on host:port
   companies            list companies open in TallyPrime
+  authorise "<company>" -letter <pdf|jpg|png> | -email <eml|msg> | -owner
+                       record the business's authorisation (required before sync, yearly)
   sync "<company>"     copy books into the local database (month by month, incremental)
 
 Flags:
@@ -65,6 +70,8 @@ func main() {
 				fmt.Println("No company is open in TallyPrime. Open \"TEST MCP\" and try again.")
 			}
 		}
+	case "authorise", "authorize":
+		err = runAuthorise(ctx, c, flag.Args()[1:], store.Source(*source), *root)
 	case "sync":
 		err = runSync(ctx, c, strings.TrimSpace(flag.Arg(1)), store.Source(*source), *weekly, *root)
 	default:
@@ -108,7 +115,17 @@ func runSync(ctx context.Context, c *tally.Client, name string, src store.Source
 	if co == nil {
 		return fmt.Errorf("company %q is not open in TallyPrime", name)
 	}
-	db, err := store.Open(root, store.Label{Company: co.Name, GSTIN: co.GSTIN, Source: src})
+	label := store.Label{Company: co.Name, GSTIN: co.GSTIN, Source: src}
+	box, err := crypt.LoadOrCreate(root)
+	if err != nil {
+		return err
+	}
+	rec, err := (auth.Store{Dir: label.Dir(root), Box: box}).Valid(co.Name, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Authorisation: %s, FY %s, recorded %s\n", rec.Kind, rec.FY, rec.AcceptedAt.Format("02-01-2006"))
+	db, err := store.Open(root, label)
 	if err != nil {
 		return err
 	}
