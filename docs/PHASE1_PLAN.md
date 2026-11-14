@@ -60,6 +60,16 @@ Data lives in `%LOCALAPPDATA%\TallyGuru\<company-slug>__<gstin>__<live|backup>\`
 ## 5. Not in Phase 1
 Writes, ledger mapping, reports, audit, GST/TDS reco, bank, installer, GUI feature screen (CLI wizard now; GUI in Phase 8).
 
+## 5a. Easy install (requirement from user, 14 Nov 2026; build in Phase 8, design for it now)
+Lesson from dev: hand-editing an AI app's config is too hard (Claude Desktop Store version hides
+the file; its Settings had no "Developer" page). Target: no JSON editing by the user.
+- `tallyguru install`: copies the exe to %LOCALAPPDATA%\TallyGuru\bin and registers it with every
+  AI app it finds (Claude Desktop normal + Microsoft Store config paths, Claude Code via
+  user-level MCP config), backing up any config it changes and showing what it changed.
+- Claude Desktop one-click extension bundle (.mcpb) as the preferred route where supported.
+- Windows installer (Phase 8) runs `install` + `setup` + first `authorise`, then a test question.
+- `tallyguru uninstall` removes the registration; data deletion stays a separate, confirmed step.
+
 ## 6. Questions for you
 1. OK with column-level encryption (above), or whole-file?
 2. Feature screen as CLI wizard for now — OK?

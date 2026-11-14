@@ -3,3 +3,6 @@
 *.db-*
 /data/
 /dist/
+
+# Local dev MCP config (machine-specific path)
+.mcp.json
