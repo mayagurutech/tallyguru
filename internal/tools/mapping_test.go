@@ -20,12 +20,13 @@ func TestMappingFlow(t *testing.T) {
 		{Name: "Misc Charges", GUID: "5", Parent: "Indirect Expenses"},
 	})
 	st, err := e.mappingStatus(map[string]any{})
-	if err != nil || !strings.Contains(st, "pending") {
+	// Unused ledgers are decided by the tool; nothing to ask.
+	if err != nil || !strings.Contains(st, "Nothing needs the user") {
 		t.Fatalf("status:\n%s %v", st, err)
 	}
 	rv, _ := e.mappingReview(map[string]any{})
-	if !strings.HasPrefix(strings.SplitN(rv, "\n", 3)[2], "Misc Charges") || strings.Contains(rv, "Ram Traders | Sundry Debtors | flag | debtor | high") == false {
-		t.Fatalf("review order/content:\n%s", rv)
+	if !strings.HasPrefix(rv, "Nothing pending") {
+		t.Fatalf("review:\n%s", rv)
 	}
 	if _, err := e.mappingSet(map[string]any{"family": "tds", "tag": "194Z", "ledgers": []any{"Misc Charges"}}); err == nil {
 		t.Fatal("invalid tag accepted")
@@ -34,9 +35,8 @@ func TestMappingFlow(t *testing.T) {
 	if !strings.Contains(out, "for 1 ledger") || !strings.Contains(out, "Cash") {
 		t.Fatalf("set: %s", out)
 	}
-	e.mappingSet(map[string]any{"accept": "low"})
-	if st, _ = e.mappingStatus(map[string]any{}); !strings.Contains(st, "Fully mapped") {
-		t.Fatalf("after accept:\n%s", st)
+	if st, _ = e.mappingStatus(map[string]any{}); !strings.Contains(st, "tds | 1 |") {
+		t.Fatalf("after set:\n%s", st)
 	}
 	// Rename keeps the confirmed tag; a new ledger shows as pending.
 	db.ReplaceLedgers([]tally.Ledger{
@@ -44,11 +44,11 @@ func TestMappingFlow(t *testing.T) {
 		{Name: "Sales", GUID: "3", Parent: "Sales Accounts"}, {Name: "Office Rent", GUID: "4", Parent: "Indirect Expenses"},
 		{Name: "Sundry Charges", GUID: "5", Parent: "Indirect Expenses"}, {Name: "Audit Fees", GUID: "6", Parent: "Indirect Expenses"},
 	})
-	rv, _ = e.mappingReview(map[string]any{"family": "tds"})
-	if strings.Contains(rv, "Sundry Charges") || !strings.Contains(rv, "Audit Fees") {
-		t.Fatalf("after rename/new:\n%s", rv)
-	}
+	e.mappingStatus(map[string]any{}) // refresh after the re-sync
 	rs, _ := db.MapRows("tds", false)
+	if len(rs) != 3 { // Office Rent, Sundry Charges, Audit Fees
+		t.Fatalf("new ledger missing: %d tds rows", len(rs))
+	}
 	for _, r := range rs {
 		if r.Name == "Sundry Charges" && r.Tag != "194C contractor" {
 			t.Errorf("renamed ledger lost its tag: %+v", r)

@@ -14,6 +14,13 @@ CREATE TABLE IF NOT EXISTS ledger_map (
   reason TEXT NOT NULL, source TEXT NOT NULL, confirmed TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (guid, family));`
 
+// conf values: Auto = the tool decided from names, groups and the books; Ask = the books
+// leave a material doubt and the user should answer. Confirmed rows are the user's.
+const (
+	Auto = "auto"
+	Ask  = "ask"
+)
+
 // MapRow is one ledger's tag in one family.
 type MapRow struct {
 	GUID, Name, Parent, Family, Tag, Conf, Reason, Source, Confirmed string
@@ -50,6 +57,10 @@ func (s *DB) RefreshMapping() error {
 	}
 	rows.Close()
 
+	ev, err := s.Evidence()
+	if err != nil {
+		return err
+	}
 	tx, err := s.Begin()
 	if err != nil {
 		return err
@@ -74,7 +85,12 @@ func (s *DB) RefreshMapping() error {
 			gs = []string{l.parent}
 		}
 		for _, sg := range mapping.Suggest(mapping.Ledger{Name: l.name, Groups: gs}) {
-			if _, err := up.Exec(l.guid, sg.Family, sg.Tag, sg.Conf, sg.Reason); err != nil {
+			d := mapping.Decide(sg, ev[strings.ToLower(l.name)])
+			conf := Auto
+			if d.Ask {
+				conf = Ask
+			}
+			if _, err := up.Exec(l.guid, sg.Family, d.Tag, conf, d.Reason); err != nil {
 				return err
 			}
 			keep.Exec(l.guid, sg.Family)
@@ -95,7 +111,7 @@ func (s *DB) MapRows(family string, pending bool) ([]MapRow, error) {
 	if pending {
 		q += ` AND m.confirmed = ''`
 	}
-	q += ` ORDER BY CASE m.conf WHEN 'low' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, m.family, l.parent, l.name`
+	q += ` ORDER BY CASE m.conf WHEN 'ask' THEN 0 ELSE 1 END, m.family, l.parent, l.name`
 	rows, err := s.Query(q, family, family)
 	if err != nil {
 		return nil, err

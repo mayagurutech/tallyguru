@@ -2,12 +2,15 @@ package tools
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/mayagurutech/tallyguru/internal/mapping"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/store"
 )
+
+var reNum = regexp.MustCompile(`[\d.,]*\d%?( lakh| cr)?( a year)?`)
 
 // MapPage is how many ledgers one review page shows.
 const MapPage = 15 // keeps a page under the 500-token answer target
@@ -17,14 +20,13 @@ const MapPage = 15 // keeps a page under the 500-token answer target
 func Mapping(e *Env) []mcp.Tool {
 	fam := `"family":{"type":"string","enum":["flag","tds","gst","tax"]}`
 	ts := []mcp.Tool{
-		{Name: "mapping_status", Description: "Ledger tag mapping progress (TDS, GST, tax, audit flag) and allowed tags.",
+		{Name: "mapping_status", Description: "Ledger tag mapping progress (TDS, GST, tax, audit flag): decided from the books vs needing the user.",
 			InputSchema: schema(), Handler: e.mappingStatus},
-		{Name: "mapping_review", Description: "Next ledgers needing a tag decision, with suggestion and reason (15 per page).",
+		{Name: "mapping_review", Description: "Ledgers the books leave in doubt, with suggestion and reason (15 per page).",
 			InputSchema: schema(fam, `"page":{"type":"integer"}`), Handler: e.mappingReview},
-		{Name: "mapping_set", Description: "Confirm tags: set one tag for listed ledgers, or accept all suggestions at a confidence level. Ask the user first.",
-			InputSchema: schema(fam, `"ledgers":{"type":"array","items":{"type":"string"}}`, `"tag":{"type":"string"}`,
-				`"accept":{"type":"string","enum":["high","medium","low"],"description":"Accept suggestions at this confidence or higher"}`),
-			Handler: e.mappingSet},
+		{Name: "mapping_set", Description: "Set the user's answer for listed ledgers. Ask the user first.",
+			InputSchema: schema(fam, `"ledgers":{"type":"array","items":{"type":"string"}}`, `"tag":{"type":"string"}`),
+			Handler:     e.mappingSet},
 	}
 	for i := range ts {
 		ts[i].Handler = e.withNote(ts[i].Handler)
@@ -54,7 +56,7 @@ func (e *Env) mappingStatus(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	type cnt struct{ done, high, med, low int }
+	type cnt struct{ user, auto, ask int }
 	c := map[string]*cnt{}
 	for _, f := range mapping.Families {
 		c[f] = &cnt{}
@@ -63,27 +65,25 @@ func (e *Env) mappingStatus(a map[string]any) (string, error) {
 		x := c[r.Family]
 		switch {
 		case r.Confirmed != "":
-			x.done++
-		case r.Conf == mapping.High:
-			x.high++
-		case r.Conf == mapping.Medium:
-			x.med++
+			x.user++
+		case r.Conf == store.Ask:
+			x.ask++
 		default:
-			x.low++
+			x.auto++
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Ledger mapping: %s\nFamily | Confirmed | Pending high | medium | low\n", db.Label.Company)
+	fmt.Fprintf(&b, "Ledger mapping: %s\nFamily | Set by user | Decided from books | Needs the user\n", db.Label.Company)
 	pending := 0
 	for _, f := range mapping.Families {
 		x := c[f]
-		pending += x.high + x.med + x.low
-		fmt.Fprintf(&b, "%s | %d | %d | %d | %d\n", f, x.done, x.high, x.med, x.low)
+		pending += x.ask
+		fmt.Fprintf(&b, "%s | %d | %d | %d\n", f, x.user, x.auto, x.ask)
 	}
 	if pending == 0 {
-		b.WriteString("Fully mapped and confirmed.\n")
+		b.WriteString("Nothing needs the user.\n")
 	} else {
-		fmt.Fprintf(&b, "%d pending. Review low/medium with mapping_review; accept high in one go with mapping_set accept=high (ask the user first).\n", pending)
+		fmt.Fprintf(&b, "%d need the user: show them with mapping_review.\n", pending)
 	}
 	b.WriteString("Allowed tags:\n")
 	for _, f := range mapping.Families {
@@ -99,9 +99,15 @@ func (e *Env) mappingReview(a map[string]any) (string, error) {
 	}
 	defer db.Close()
 	f := str(a, "family")
-	rs, err := db.MapRows(f, true)
+	all, err := db.MapRows(f, true)
 	if err != nil {
 		return "", err
+	}
+	var rs []store.MapRow
+	for _, r := range all {
+		if r.Conf == store.Ask {
+			rs = append(rs, r)
+		}
 	}
 	if len(rs) == 0 {
 		return "Nothing pending" + map[bool]string{true: " in " + f, false: ""}[f != ""] + ".", nil
@@ -116,9 +122,10 @@ func (e *Env) mappingReview(a map[string]any) (string, error) {
 	}
 	hi := min(lo+MapPage, len(rs))
 	var b strings.Builder
-	fmt.Fprintf(&b, "Pending %d-%d of %d (lowest confidence first)\nLedger | Group | Family | Suggested | Conf | Why\n", lo+1, hi, len(rs))
+	fmt.Fprintf(&b, "Needs the user %d-%d of %d\nLedger | Group | Family | Suggested | Why\n", lo+1, hi, len(rs))
 	for _, r := range rs[lo:hi] {
-		fmt.Fprintf(&b, "%s | %s | %s | %s | %s | %s\n", e.show(db, r.Name, r.Parent), r.Parent, r.Family, r.Tag, r.Conf, r.Reason)
+		// Amounts stay on this PC: the AI gets names, groups and the reason without figures.
+		fmt.Fprintf(&b, "%s | %s | %s | %s | %s\n", e.show(db, r.Name, r.Parent), r.Parent, r.Family, r.Tag, reNum.ReplaceAllString(r.Reason, "#"))
 	}
 	return b.String(), nil
 }
@@ -130,18 +137,8 @@ func (e *Env) mappingSet(a map[string]any) (string, error) {
 	}
 	defer db.Close()
 	f := str(a, "family")
-	if lvl := str(a, "accept"); lvl != "" {
-		if lvl != mapping.High && lvl != mapping.Medium && lvl != mapping.Low {
-			return "", fmt.Errorf("accept must be high, medium or low")
-		}
-		n, err := db.AcceptSuggestions(f, lvl, e.Now())
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("Confirmed %d suggestions (%s confidence or higher%s).", n, lvl, map[bool]string{true: ", " + f, false: ""}[f != ""]), nil
-	}
 	if f == "" {
-		return "", fmt.Errorf("give family and tag with ledgers, or accept")
+		return "", fmt.Errorf("give family, tag and ledgers")
 	}
 	tag, ok := mapping.Valid(f, str(a, "tag"))
 	if !ok {

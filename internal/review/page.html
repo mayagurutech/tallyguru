@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ledger review</title>
 <style>
@@ -35,17 +35,16 @@ tr.done{opacity:.55}tr.changed td:nth-child(3) select{border-color:var(--acc)}
  <h1>Ledger review: {{COMPANY}}</h1>
  <div class="sub" id="prog"></div><div class="bar"><i id="pbar"></i></div>
  <ol class="how">
-  <li>Click <b>Accept all "Sure" answers</b> once.</li>
-  <li>Go through each tab. If the suggested answer is right, tick <b>OK</b>. If not, pick the right one from the list (it ticks itself).</li>
-  <li>Tip: use <b>Suggested</b> to show similar ledgers together, then <b>Tick all shown</b>.</li>
-  <li>Click <b>Save</b>. When nothing is left, click <b>Finish</b>.</li>
+  <li>Most answers are already <b>decided from your books</b> (TDS actually deducted, GST input actually booked, where each tax ledger is used). You only see the few where the books leave a doubt.</li>
+  <li>For each: if the answer is right, tick <b>OK</b>; if not, pick the right one (it ticks itself). Then <b>Save</b> and <b>Finish</b>.</li>
+  <li>To look over what the tool decided, choose <b>Decided from books</b> in the first list.</li>
  </ol>
  <div class="tabs" id="tabs"></div>
 </header>
 <main>
  <div class="q"><b id="qq"></b><p id="qh"></p></div>
  <div class="tools">
-  <select id="show"><option value="todo">Needs your check</option><option value="sure">Sure answers not yet saved</option><option value="done">Already saved</option><option value="all">All</option></select>
+  <select id="show"><option value="todo">Please check</option><option value="auto">Decided from books</option><option value="done">Saved by you</option><option value="all">All</option></select>
   <select id="sug"></select>
   <input type="search" id="find" placeholder="Search ledger or group">
   <button id="tickall">Tick all shown</button>
@@ -53,36 +52,35 @@ tr.done{opacity:.55}tr.changed td:nth-child(3) select{border-color:var(--acc)}
  <table><thead><tr><th class="c">OK</th><th>Ledger</th><th>Answer</th><th class="g">Why we suggest it</th></tr></thead><tbody id="tb"></tbody></table>
 </main>
 <div class="foot">
- <button class="pri" id="acceptsure">Accept all "Sure" answers</button>
  <span class="msg" id="msg"></span>
  <span><button class="go" id="save">Save</button> <button id="finish">Finish</button></span>
 </div>
 <script>
 const T=new URLSearchParams(location.search).get('t');let D,cur='tds';const pend=new Map();
-const conf={high:['Sure','sure'],medium:['Likely','likely'],low:['Guess','guess']};
+const conf={auto:['From books','sure'],ask:['Please check','guess']};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function load(){D=await (await fetch('/data?t='+T)).json();tabs();render();}
 function fam(id){return D.families.find(f=>f.ID===id)}
 function label(f,t){const c=fam(f).Choices.find(c=>c[0]===t);return c?c[1]:t}
 function tabs(){
- const all=D.rows.length,done=D.rows.filter(r=>r.Done).length;
- $('prog').textContent=`${done} of ${all} answers saved. ${all-done} left.`;$('pbar').style.width=(100*done/all)+'%';
+ const all=D.rows.length,ask=D.rows.filter(r=>!r.Done&&r.Conf==='ask').length,done=all-ask;
+ $('prog').textContent=ask?`${done} of ${all} answers decided. ${ask} need you.`:`All ${all} answers decided. Nothing needs you: click Finish.`;$('pbar').style.width=(100*done/all)+'%';
  const names={tds:'TDS',gst:'GST credit',tax:'Tax ledgers',flag:'Ledger type'};
- $('tabs').innerHTML=D.families.map(f=>{const left=D.rows.filter(r=>r.Family===f.ID&&!r.Done).length;
-  return `<button class="tab ${f.ID===cur?'on':''}" data-f="${f.ID}">${names[f.ID]} (${left} left)</button>`}).join('');
+ $('tabs').innerHTML=D.families.map(f=>{const left=D.rows.filter(r=>r.Family===f.ID&&!r.Done&&r.Conf==='ask').length;
+  return `<button class="tab ${f.ID===cur?'on':''}" data-f="${f.ID}">${names[f.ID]} ${left?`(${left} to check)`:'âœ“'}</button>`}).join('');
  document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{cur=b.dataset.f;$('sug').value='';tabs();render()});
 }
 function rows(){
  const s=$('show').value,q=$('find').value.toLowerCase(),g=$('sug').value;
- return D.rows.filter(r=>r.Family===cur&&(s==='all'||(s==='done'?r.Done:!r.Done&&(s==='sure'?r.Conf==='high':r.Conf!=='high')))
+ return D.rows.filter(r=>r.Family===cur&&(s==='all'||(s==='done'?r.Done:!r.Done&&(s==='auto'?r.Conf==='auto':r.Conf==='ask')))
   &&(!g||r.Tag===g)&&(!q||r.Ledger.toLowerCase().includes(q)||r.Group.toLowerCase().includes(q)));
 }
 function render(){
  const f=fam(cur);$('qq').textContent=f.Question;$('qh').textContent=f.Help;
  const base=D.rows.filter(r=>r.Family===cur),used=[...new Set(base.map(r=>r.Tag))];
  const keep=$('sug').value;
- $('sug').innerHTML='<option value="">Suggested: any</option>'+used.map(t=>`<option value="${esc(t)}">Suggested: ${esc(label(cur,t))} (${base.filter(r=>r.Tag===t&&!r.Done).length})</option>`).join('');
+ $('sug').innerHTML='<option value="">Answer: any</option>'+used.map(t=>`<option value="${esc(t)}">Answer: ${esc(label(cur,t))} (${base.filter(r=>r.Tag===t).length})</option>`).join('');
  $('sug').value=used.includes(keep)?keep:'';
  const rs=rows();
  $('tb').innerHTML=rs.length?rs.slice(0,400).map(r=>{const k=r.GUID+'|'+r.Family,p=pend.get(k),[cl,cc]=conf[r.Conf]||['',''];
@@ -102,7 +100,6 @@ function render(){
 function note(){$('msg').textContent=pend.size?`${pend.size} answers ticked, not saved yet`:''}
 $('show').onchange=render;$('sug').onchange=render;$('find').oninput=render;
 $('tickall').onclick=()=>{document.querySelectorAll('#tb tr[data-k]').forEach(tr=>{const cb=tr.querySelector('input');cb.checked=true;pend.set(tr.dataset.k,tr.querySelector('select').value)});note()};
-$('acceptsure').onclick=()=>{let n=0;D.rows.forEach(r=>{if(!r.Done&&r.Conf==='high'){pend.set(r.GUID+'|'+r.Family,r.Tag);n++}});save(`Accepted ${n} "Sure" answers. `)};
 async function save(pre=''){
  if(!pend.size){$('msg').textContent=pre||'Nothing ticked.';return}
  const body=[...pend].map(([k,t])=>{const [g,f]=k.split('|');return{GUID:g,Family:f,Tag:t}});
