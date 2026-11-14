@@ -28,13 +28,18 @@ func TestVoucherRequestBuild(t *testing.T) {
 	for _, want := range []string{
 		"<SVCURRENTCOMPANY>A &amp; B &lt;Co&gt;</SVCURRENTCOMPANY>",
 		"<SVFROMDATE>20250401</SVFROMDATE>", "<SVTODATE>20250430</SVTODATE>",
-		"<TYPE>Voucher</TYPE>", "<FILTER>GuruF0</FILTER>",
-		`<SYSTEM TYPE="Formulae" NAME="GuruF0">$AlterID &gt; 120</SYSTEM>`,
+		"<TYPE>Voucher</TYPE>", "<FILTER>GuruF0</FILTER>", "<FILTER>GuruF1</FILTER>",
+		`<SYSTEM TYPE="Formulae" NAME="GuruF0">$Date &gt;= $$Date:&quot;01-Apr-2025&quot; AND $Date &lt;= $$Date:&quot;30-Apr-2025&quot;</SYSTEM>`,
+		`<SYSTEM TYPE="Formulae" NAME="GuruF1">$AlterID &gt; 120</SYSTEM>`,
 		"AllLedgerEntries.Amount",
 	} {
 		if !strings.Contains(x, want) {
 			t.Errorf("request missing %q", want)
 		}
+	}
+	// Every voucher request must carry the date filter (Tally ignores SVFROMDATE).
+	if !strings.Contains(VoucherIDsRequest("X", d("2026-05-01"), d("2026-05-31")).Build(), `$$Date:&quot;31-May-2026&quot;`) {
+		t.Error("ID request missing date filter")
 	}
 	if strings.Contains(LedgerRequest("X", 0).Build(), "<FILTER>") {
 		t.Error("full ledger request should have no filter")

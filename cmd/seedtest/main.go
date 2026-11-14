@@ -1,4 +1,4 @@
-﻿// Command seedtest loads dummy masters and vouchers into the TallyPrime company "TEST MCP"
+// Command seedtest loads dummy masters and vouchers into the TallyPrime company "TEST MCP"
 // for development. It is a test tool, not part of the MCP server, and refuses any other
 // company with no override.
 package main

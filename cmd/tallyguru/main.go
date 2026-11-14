@@ -7,7 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
+	"github.com/mayagurutech/tallyguru/internal/config"
+	"github.com/mayagurutech/tallyguru/internal/metrics"
+	"github.com/mayagurutech/tallyguru/internal/store"
+	"github.com/mayagurutech/tallyguru/internal/sync"
 	"github.com/mayagurutech/tallyguru/internal/tally"
 )
 
@@ -17,17 +22,24 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `Tally MCP by Guru %s
 Not affiliated with or endorsed by Tally Solutions Pvt. Ltd.
 
-Usage: tallyguru [-host localhost] [-port 9000] <command>
+Usage: tallyguru [flags] <command>
 
 Commands:
-  ping        check TallyPrime answers on host:port
-  companies   list companies open in TallyPrime
+  ping                 check TallyPrime answers on host:port
+  companies            list companies open in TallyPrime
+  sync "<company>"     copy books into the local database (month by month, incremental)
+
+Flags:
 `, version)
+	flag.PrintDefaults()
 }
 
 func main() {
 	host := flag.String("host", "localhost", "TallyPrime host")
 	port := flag.Int("port", 9000, "TallyPrime XML port")
+	source := flag.String("source", "live", "data source: live or backup")
+	weekly := flag.Bool("weekly", false, "sync in weekly chunks (large companies)")
+	root := flag.String("data", store.DefaultRoot(), "local data folder")
 	flag.Usage = usage
 	flag.Parse()
 	if flag.NArg() < 1 {
@@ -43,17 +55,17 @@ func main() {
 			fmt.Println("TallyPrime is reachable at", c.URL)
 		}
 	case "companies":
-		n := 0
-		err = c.Do(ctx, tally.CompanyListRequest().Build(), func(r io.Reader) error {
-			return tally.ParseCompanies(r, func(co tally.Company) error {
-				n++
+		var cs []tally.Company
+		if cs, err = companies(ctx, c); err == nil {
+			for _, co := range cs {
 				fmt.Printf("%-40s GSTIN %-15s books from %s\n", co.Name, co.GSTIN, co.BooksFrom.Format("02-01-2006"))
-				return nil
-			})
-		})
-		if err == nil && n == 0 {
-			fmt.Println("No company is open in TallyPrime. Open \"TEST MCP\" and try again.")
+			}
+			if len(cs) == 0 {
+				fmt.Println("No company is open in TallyPrime. Open \"TEST MCP\" and try again.")
+			}
 		}
+	case "sync":
+		err = runSync(ctx, c, strings.TrimSpace(flag.Arg(1)), store.Source(*source), *weekly, *root)
 	default:
 		usage()
 		os.Exit(2)
@@ -62,4 +74,54 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
+}
+
+func companies(ctx context.Context, c *tally.Client) ([]tally.Company, error) {
+	var cs []tally.Company
+	err := c.Do(ctx, tally.CompanyListRequest().Build(), func(r io.Reader) error {
+		return tally.ParseCompanies(r, func(co tally.Company) error { cs = append(cs, co); return nil })
+	})
+	return cs, err
+}
+
+func runSync(ctx context.Context, c *tally.Client, name string, src store.Source, weekly bool, root string) error {
+	if name == "" {
+		return fmt.Errorf(`give the company name, e.g. sync "TEST MCP"`)
+	}
+	if src != store.Live && src != store.Backup {
+		return fmt.Errorf("source must be live or backup")
+	}
+	if err := config.CheckCompany(name); err != nil {
+		return err
+	}
+	cs, err := companies(ctx, c)
+	if err != nil {
+		return err
+	}
+	var co *tally.Company
+	for i := range cs {
+		if cs[i].Name == name {
+			co = &cs[i]
+		}
+	}
+	if co == nil {
+		return fmt.Errorf("company %q is not open in TallyPrime", name)
+	}
+	db, err := store.Open(root, store.Label{Company: co.Name, GSTIN: co.GSTIN, Source: src})
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := sync.SetBooksFrom(db, co.BooksFrom); err != nil {
+		return err
+	}
+	_, idlePeak := metrics.RSS()
+	fmt.Printf("Syncing %q (%s) into %s\n", co.Name, src, db.Path)
+	e := &sync.Engine{C: c, DB: db}
+	st, err := e.Run(ctx, sync.Options{Weekly: weekly, Progress: func(s string) { fmt.Println("  " + s) }})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Done: %s (RAM before sync %.1f MB)\n", st, idlePeak)
+	return nil
 }

@@ -73,14 +73,30 @@ func LedgerRequest(company string, sinceAlterID int64) CollectionRequest {
 	return r
 }
 
+// VoucherIDsRequest lists only GUID + AlterID for a period: a light request used to
+// detect new, altered and deleted vouchers before fetching full detail.
+func VoucherIDsRequest(company string, from, to time.Time) CollectionRequest {
+	return CollectionRequest{ID: "GuruVchIDs", Type: "Voucher", Company: company, From: from, To: to,
+		Fetch: []string{"GUID", "AlterID", "Date"}, Filters: []string{dateFilter(from, to)}}
+}
+
+// dateFilter limits a Voucher collection to [from,to]. Observed on TallyPrime: a Voucher
+// collection IGNORES SVFROMDATE/SVTODATE and ##SVFromDate, returning every voucher; only
+// date literals in a filter formula limit it. Without this, every "monthly" request is a
+// full-year request (the freeze we must avoid). See docs/TALLY_NOTES.md.
+func dateFilter(from, to time.Time) string {
+	return fmt.Sprintf(`$Date >= $$Date:"%s" AND $Date <= $$Date:"%s"`, from.Format("02-Jan-2006"), to.Format("02-Jan-2006"))
+}
+
 // VoucherRequest lists vouchers in one chunk (never a full year — caller enforces).
 func VoucherRequest(company string, from, to time.Time, sinceAlterID int64) CollectionRequest {
 	r := CollectionRequest{ID: "GuruVouchers", Type: "Voucher", Company: company, From: from, To: to,
 		Fetch: []string{"Date", "GUID", "AlterID", "MasterID", "VoucherTypeName", "VoucherNumber",
 			"PartyLedgerName", "Reference", "IsCancelled", "IsOptional", "Narration",
-			"AllLedgerEntries.LedgerName", "AllLedgerEntries.Amount"}}
+			"AllLedgerEntries.LedgerName", "AllLedgerEntries.Amount"},
+		Filters: []string{dateFilter(from, to)}}
 	if sinceAlterID > 0 {
-		r.Filters = []string{fmt.Sprintf("$AlterID > %d", sinceAlterID)}
+		r.Filters = append(r.Filters, fmt.Sprintf("$AlterID > %d", sinceAlterID))
 	}
 	return r
 }
