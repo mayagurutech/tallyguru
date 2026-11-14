@@ -14,6 +14,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/sync"
 	"github.com/mayagurutech/tallyguru/internal/tally"
+	"github.com/mayagurutech/tallyguru/internal/tbcheck"
 )
 
 const version = "0.1.0-dev"
@@ -123,5 +124,13 @@ func runSync(ctx context.Context, c *tally.Client, name string, src store.Source
 		return err
 	}
 	fmt.Printf("Done: %s (RAM before sync %.1f MB)\n", st, idlePeak)
+	r, err := tbcheck.Run(db)
+	if err != nil {
+		return fmt.Errorf("trial-balance check: %w", err)
+	}
+	fmt.Println(r)
+	if !r.OK() {
+		return fmt.Errorf("trial balance mismatch")
+	}
 	return nil
 }
