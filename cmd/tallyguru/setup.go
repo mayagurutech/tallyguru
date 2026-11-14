@@ -67,6 +67,8 @@ func runSetup(root string) error {
 			c.Profile = strings.TrimSuffix(c.Profile, "*") + "*" // "*" = adjusted from preset
 		}
 	}
+	c.PrivacyMode = strings.ToLower(ask("Privacy mode: show party names to the AI as codes (P001...)? y/n",
+		map[bool]string{true: "y", false: "n"}[old.PrivacyMode])) == "y"
 	c.ReadOnly = strings.ToLower(ask("Read-only (hide all write tools)? y/n", map[bool]string{true: "y", false: "n"}[c.ReadOnly])) != "n"
 	switch ask("Language: en or hi (Hindi messages come later in Phase 1)", old.Language) {
 	case "hi":

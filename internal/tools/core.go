@@ -167,24 +167,21 @@ func (e *Env) trialBalance(a map[string]any) (string, error) {
 	var b strings.Builder
 	var dr, cr int64
 	if g := str(a, "group"); g != "" {
-		rows, err := db.Query(`SELECT name, bal FROM (`+closingsSQL+`) WHERE parent = ? COLLATE NOCASE AND bal<>0 ORDER BY ABS(bal) DESC`, g)
+		list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`) WHERE parent = ? COLLATE NOCASE AND bal<>0 ORDER BY ABS(bal) DESC`, g)
 		if err != nil {
 			return "", err
 		}
-		defer rows.Close()
 		fmt.Fprintf(&b, "%s, group %q (top %d)\nLedger | Balance\n", db.Label.Company, g, e.top(a))
 		i, more := 0, 0
-		for rows.Next() {
-			var n string
-			var v int64
-			rows.Scan(&n, &v)
+		for _, r := range list {
+			n, v := r.name, r.bal
 			if v < 0 {
 				dr -= v
 			} else {
 				cr += v
 			}
 			if i++; i <= e.top(a) {
-				b.WriteString(n + " | " + side(v) + "\n")
+				b.WriteString(e.show(db, n, g) + " | " + side(v) + "\n")
 			} else {
 				more++
 			}
@@ -230,18 +227,27 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 		return "", err
 	}
 	defer db.Close()
+	if real := db.PartyName(q); real != "" { // privacy-mode code such as P001
+		q = real
+	}
 	var name, parent string
 	var opening int64
 	err = db.QueryRow(`SELECT name, parent, opening FROM ledgers WHERE name = ? COLLATE NOCASE`, q).Scan(&name, &parent, &opening)
 	if err != nil {
-		rows, _ := db.Query(`SELECT name FROM ledgers WHERE name LIKE ? ORDER BY name LIMIT 6`, "%"+q+"%")
-		var c []string
+		rows, _ := db.Query(`SELECT name, parent FROM ledgers WHERE name LIKE ? ORDER BY name LIMIT 6`, "%"+q+"%")
+		var c, parents, shown []string
 		for rows.Next() {
-			var n string
-			rows.Scan(&n)
-			c = append(c, n)
+			var n, p string
+			rows.Scan(&n, &p)
+			c, parents = append(c, n), append(parents, p)
 		}
-		rows.Close()
+		rows.Close() // close before show(): it may query the DB
+		for i := range c {
+			shown = append(shown, e.show(db, c[i], parents[i]))
+		}
+		if len(c) > 1 {
+			c = shown
+		}
 		switch len(c) {
 		case 0:
 			return "", fmt.Errorf("no ledger matching %q", q)
@@ -253,6 +259,7 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 			return "", fmt.Errorf("several ledgers match %q: %s", q, strings.Join(c, "; "))
 		}
 	}
+	shownName := e.show(db, name, parent) // before opening a cursor (single DB connection)
 	rows, err := db.Query(`SELECT substr(v.date,1,7), SUM(CASE WHEN vl.amount<0 THEN -vl.amount ELSE 0 END),
 		SUM(CASE WHEN vl.amount>0 THEN vl.amount ELSE 0 END), COUNT(*)
 		FROM vlines vl JOIN vouchers v ON v.guid=vl.voucher_guid
@@ -262,7 +269,7 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 	}
 	defer rows.Close()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (under %s)\nOpening: %s\nMonth | Entries | Dr | Cr\n", name, dash(parent), side(opening))
+	fmt.Fprintf(&b, "%s (under %s)\nOpening: %s\nMonth | Entries | Dr | Cr\n", shownName, dash(parent), side(opening))
 	var dr, cr int64
 	bal := opening
 	n := 0
@@ -290,24 +297,21 @@ func (e *Env) outstanding(a map[string]any) (string, error) {
 	if str(a, "kind") == "payable" {
 		group, title, sign = "Sundry Creditors", "Payables", 1
 	}
-	rows, err := db.Query(`SELECT name, bal FROM (`+closingsSQL+`) WHERE parent=? AND bal<>0 ORDER BY bal*? DESC`, group, sign)
+	list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`) WHERE parent=? AND bal<>0 ORDER BY bal*? DESC`, group, sign)
 	if err != nil {
 		return "", err
 	}
-	defer rows.Close()
 	var b strings.Builder
 	var total, adv int64
 	var n, nadv int
 	var lines []string
-	for rows.Next() {
-		var p string
-		var v int64
-		rows.Scan(&p, &v)
+	for _, r := range list {
+		p, v := r.name, r.bal
 		if v*sign > 0 {
 			total += v * sign
 			n++
 			if len(lines) < e.top(a) {
-				lines = append(lines, fmt.Sprintf("%s | %s", p, amt(v*sign)))
+				lines = append(lines, fmt.Sprintf("%s | %s", e.show(db, p, group), amt(v*sign)))
 			}
 		} else {
 			adv += -v * sign
@@ -359,4 +363,52 @@ func parties(n int) string {
 		return "1 party"
 	}
 	return fmt.Sprintf("%d parties", n)
+}
+
+// partyGroups hold ledgers whose names are personal/business identities.
+var partyGroups = map[string]bool{"Sundry Debtors": true, "Sundry Creditors": true}
+
+// show returns the name to send to the AI: a stable code in privacy mode for parties.
+func (e *Env) show(db *store.DB, name, parent string) string {
+	if !e.Cfg.PrivacyMode || !partyGroups[canonGroup(parent)] {
+		return name
+	}
+	if c, err := db.PartyCode(name); err == nil {
+		return c
+	}
+	return "(party)" // never fall back to the real name
+}
+
+// canonGroup matches group names case-insensitively ("sundry debtors" typed by the AI).
+func canonGroup(g string) string {
+	for k := range partyGroups {
+		if strings.EqualFold(strings.TrimSpace(g), k) {
+			return k
+		}
+	}
+	return g
+}
+
+type nameBal struct {
+	name string
+	bal  int64
+}
+
+// nameBals reads all rows and closes the cursor before returning. The DB has one
+// connection, so nothing (e.g. a party-code lookup) may query while a cursor is open.
+func nameBals(db *store.DB, q string, args ...any) ([]nameBal, error) {
+	rows, err := db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []nameBal
+	for rows.Next() {
+		var r nameBal
+		if err := rows.Scan(&r.name, &r.bal); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

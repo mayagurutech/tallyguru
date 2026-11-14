@@ -72,6 +72,7 @@ CREATE INDEX IF NOT EXISTS ix_v_date ON vouchers(date);
 CREATE INDEX IF NOT EXISTS ix_v_party ON vouchers(party);
 CREATE INDEX IF NOT EXISTS ix_v_alter ON vouchers(alter_id);
 CREATE INDEX IF NOT EXISTS ix_l_ledger ON vlines(ledger);
+CREATE TABLE IF NOT EXISTS party_codes (name TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS sync_log (
   id INTEGER PRIMARY KEY, started TEXT NOT NULL, finished TEXT, kind TEXT NOT NULL,
   chunks INTEGER, vouchers INTEGER, ledgers INTEGER, peak_rss_mb REAL, status TEXT, message TEXT);
@@ -146,6 +147,31 @@ func List(root string) ([]Label, error) {
 		}
 	}
 	return out, nil
+}
+
+// PartyCode returns the stable privacy-mode code (P001, P002 ...) for a party, creating
+// it on first use. The mapping never leaves this PC.
+func (s *DB) PartyCode(name string) (string, error) {
+	var c string
+	err := s.QueryRow(`SELECT code FROM party_codes WHERE name=?`, name).Scan(&c)
+	if err == nil {
+		return c, nil
+	}
+	if err != sql.ErrNoRows {
+		return "", err
+	}
+	var n int
+	s.QueryRow(`SELECT COUNT(*) FROM party_codes`).Scan(&n)
+	c = fmt.Sprintf("P%03d", n+1)
+	_, err = s.Exec(`INSERT INTO party_codes(name, code) VALUES(?,?)`, name, c)
+	return c, err
+}
+
+// PartyName resolves a code back to the real name ("" if unknown).
+func (s *DB) PartyName(code string) string {
+	var n string
+	s.QueryRow(`SELECT name FROM party_codes WHERE code = ? COLLATE NOCASE`, code).Scan(&n)
+	return n
 }
 
 // Meta reads a meta value ("" if missing).

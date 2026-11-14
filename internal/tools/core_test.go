@@ -88,6 +88,40 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+func TestPrivacyMode(t *testing.T) {
+	e, db := env(t)
+	authorise(t, e)
+	tbcheck.Run(db)
+	e.Cfg.PrivacyMode = true
+	type step struct {
+		name string
+		call func() (string, error)
+	}
+	for _, st := range []step{ // fixed order: a code exists only after an answer showed it
+		{"outstanding", func() (string, error) { return e.outstanding(map[string]any{"kind": "receivable"}) }},
+		{"tb group (case)", func() (string, error) { return e.trialBalance(map[string]any{"group": "sundry debtors"}) }},
+		{"ledger by name", func() (string, error) { return e.ledgerBalance(map[string]any{"ledger": "Ram Traders"}) }},
+		{"ledger by code", func() (string, error) { return e.ledgerBalance(map[string]any{"ledger": "p001"}) }},
+	} {
+		name, call := st.name, st.call
+		out, err := call()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.Contains(out, "Ram") || !strings.Contains(out, "P001") {
+			t.Errorf("%s leaked or missing code:\n%s", name, out)
+		}
+	}
+	// Non-party ledgers keep their names.
+	if out, _ := e.ledgerBalance(map[string]any{"ledger": "Cash"}); !strings.Contains(out, "Cash") {
+		t.Error("non-party ledger should keep its name")
+	}
+	// Code is stable.
+	if c, _ := db.PartyCode("Ram Traders"); c != "P001" {
+		t.Errorf("code changed: %s", c)
+	}
+}
+
 func TestOtherCompanyRefusedInDev(t *testing.T) {
 	e, _ := env(t)
 	db2, _ := store.Open(e.Root, store.Label{Company: "Real Client", Source: store.Backup})

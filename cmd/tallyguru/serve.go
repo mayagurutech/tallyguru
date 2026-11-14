@@ -8,6 +8,7 @@ import (
 
 	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
+	"github.com/mayagurutech/tallyguru/internal/mask"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/tools"
 )
@@ -24,6 +25,9 @@ func buildServer(root string) (*mcp.Server, error) {
 	}
 	env := &tools.Env{Root: root, Cfg: cfg, Box: box, Now: time.Now}
 	s := &mcp.Server{Name: "tally-mcp-by-guru", Version: version}
+	if !cfg.NoMask {
+		s.Filter = mask.Text // PAN, Aadhaar, mobile, bank a/c masked in every answer
+	}
 	if cfg.Enabled("core") {
 		s.Add(tools.Core(env)...)
 	}

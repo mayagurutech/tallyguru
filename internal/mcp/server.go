@@ -25,8 +25,11 @@ type Tool struct {
 // Server holds registered tools.
 type Server struct {
 	Name, Version string
-	tools         []Tool
-	mu            sync.Mutex
+	// Filter, if set, is applied to every tool answer and error before it is sent
+	// (used for masking personal identifiers).
+	Filter func(string) string
+	tools  []Tool
+	mu     sync.Mutex
 }
 
 // Add registers tools.
@@ -126,9 +129,14 @@ func (s *Server) handle(req request) (any, *rpcError) {
 		for _, t := range s.tools {
 			if t.Name == p.Name {
 				text, err := safeCall(t, p.Arguments)
-				if err != nil {
-					return map[string]any{"content": []textContent{{"text", err.Error()}}, "isError": true}, nil
+				f := s.Filter
+				if f == nil {
+					f = func(s string) string { return s }
 				}
+				if err != nil {
+					return map[string]any{"content": []textContent{{"text", f(err.Error())}}, "isError": true}, nil
+				}
+				text = f(text)
 				return map[string]any{"content": []textContent{{"text", text}}}, nil
 			}
 		}

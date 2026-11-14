@@ -26,6 +26,21 @@ func run(t *testing.T, s *Server, lines ...string) []map[string]any {
 	return res
 }
 
+func TestFilterAppliesToAnswersAndErrors(t *testing.T) {
+	s := &Server{Filter: func(x string) string { return strings.ReplaceAll(x, "SECRET", "XXX") }}
+	s.Add(Tool{Name: "ok", Handler: func(map[string]any) (string, error) { return "a SECRET", nil }},
+		Tool{Name: "bad", Handler: func(map[string]any) (string, error) { return "", errors.New("SECRET in error") }})
+	r := run(t, s,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ok"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"bad"}}`)
+	for i := range r {
+		b, _ := json.Marshal(r[i])
+		if strings.Contains(string(b), "SECRET") {
+			t.Errorf("filter not applied: %s", b)
+		}
+	}
+}
+
 func TestHandshakeListCall(t *testing.T) {
 	s := &Server{Name: "t", Version: "1"}
 	s.Add(Tool{Name: "echo", Description: "e", InputSchema: json.RawMessage(`{"type":"object"}`),
