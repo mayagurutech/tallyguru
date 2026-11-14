@@ -1,0 +1,11 @@
+Third-party components used by Tally MCP by Guru
+=================================================
+
+Only MIT-compatible licences (MIT, BSD, Apache-2.0, ISC) are allowed.
+
+| Component | Licence | Used for |
+|---|---|---|
+| Go standard library (golang.org) | BSD-3-Clause | Compiler runtime, HTTP, XML, crypto |
+
+(Updated whenever a dependency is added. Planned: modelcontextprotocol/go-sdk (MIT),
+modernc.org/sqlite (BSD-3), golang.org/x/sys (BSD-3).)

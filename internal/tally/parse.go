@@ -1,0 +1,235 @@
+package tally
+
+import (
+	"encoding/xml"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Paise is an amount in paise. Tally sign convention kept: negative = debit.
+type Paise int64
+
+// ParseAmount converts a Tally amount string ("-1,234.50", "1234.5", "") to paise exactly.
+func ParseAmount(s string) (Paise, error) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, ",", ""))
+	if s == "" {
+		return 0, nil
+	}
+	neg := false
+	if s[0] == '-' || s[0] == '+' {
+		neg = s[0] == '-'
+		s = s[1:]
+	}
+	whole, frac, _ := strings.Cut(s, ".")
+	if len(frac) > 2 {
+		// Tally amounts carry at most 2 decimals; round half up on the 3rd.
+		up := frac[2] >= '5'
+		frac = frac[:2]
+		v, err := ParseAmount(sign(neg) + whole + "." + frac)
+		if err == nil && up {
+			if neg {
+				v--
+			} else {
+				v++
+			}
+		}
+		return v, err
+	}
+	for len(frac) < 2 {
+		frac += "0"
+	}
+	w, err := strconv.ParseInt(nz(whole), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("bad amount %q", s)
+	}
+	f, err := strconv.ParseInt(frac, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("bad amount %q", s)
+	}
+	v := Paise(w*100 + f)
+	if neg {
+		v = -v
+	}
+	return v, nil
+}
+
+func sign(neg bool) string {
+	if neg {
+		return "-"
+	}
+	return ""
+}
+func nz(s string) string {
+	if s == "" {
+		return "0"
+	}
+	return s
+}
+
+// ParseDate reads Tally's YYYYMMDD date.
+func ParseDate(s string) (time.Time, error) { return time.Parse("20060102", strings.TrimSpace(s)) }
+
+func yes(s string) bool { return strings.EqualFold(strings.TrimSpace(s), "Yes") }
+
+// Company is one company open in Tally.
+type Company struct {
+	Name, GUID, GSTIN string
+	BooksFrom         time.Time
+	AlterID           int64
+}
+
+// LedgerLine is one accounting line of a voucher.
+type LedgerLine struct {
+	Ledger string
+	Amount Paise
+}
+
+// Voucher holds the header and ledger lines we store.
+type Voucher struct {
+	GUID, Type, Number, Party, Reference, Narration string
+	Date                                            time.Time
+	AlterID, MasterID                               int64
+	Cancelled, Optional                             bool
+	Lines                                           []LedgerLine
+}
+
+// Ledger master.
+type Ledger struct {
+	Name, GUID, Parent string
+	Opening, Closing   Paise
+	AlterID, MasterID  int64
+}
+
+// each streams every top-level element named tag and decodes it into a fresh T,
+// so memory stays at one object at a time regardless of response size.
+func each[T any](r io.Reader, tag string, fn func(*T) error) error {
+	d := xml.NewDecoder(r)
+	d.Strict = false
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("reading tally xml: %w", err)
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		if se.Name.Local == "LINEERROR" {
+			var msg string
+			d.DecodeElement(&msg, &se)
+			return fmt.Errorf("tally error: %s", strings.TrimSpace(msg))
+		}
+		// Tally adds a CMPINFO block with same-named count tags (<COMPANY>0</COMPANY>);
+		// only objects inside <COLLECTION> are real data.
+		if se.Name.Local == "CMPINFO" {
+			d.Skip()
+			continue
+		}
+		if se.Name.Local != tag {
+			continue
+		}
+		v := new(T)
+		if err := d.DecodeElement(v, &se); err != nil {
+			return fmt.Errorf("decoding %s: %w", tag, err)
+		}
+		if err := fn(v); err != nil {
+			return err
+		}
+	}
+}
+
+type xCompany struct {
+	Name      string `xml:"NAME,attr"`
+	NameEl    string `xml:"NAME"`
+	GUID      string `xml:"GUID"`
+	BooksFrom string `xml:"BOOKSFROM"`
+	GSTIN     string `xml:"GSTREGISTRATIONNUMBER"`
+	AlterID   int64  `xml:"ALTERID"`
+}
+
+// ParseCompanies streams the company list response.
+func ParseCompanies(r io.Reader, fn func(Company) error) error {
+	return each(r, "COMPANY", func(x *xCompany) error {
+		name := x.Name
+		if name == "" {
+			name = strings.TrimSpace(x.NameEl)
+		}
+		bf, _ := ParseDate(x.BooksFrom)
+		return fn(Company{Name: name, GUID: strings.TrimSpace(x.GUID), GSTIN: strings.TrimSpace(x.GSTIN),
+			BooksFrom: bf, AlterID: x.AlterID})
+	})
+}
+
+type xLedger struct {
+	Name     string `xml:"NAME,attr"`
+	GUID     string `xml:"GUID"`
+	Parent   string `xml:"PARENT"`
+	Opening  string `xml:"OPENINGBALANCE"`
+	Closing  string `xml:"CLOSINGBALANCE"`
+	AlterID  int64  `xml:"ALTERID"`
+	MasterID int64  `xml:"MASTERID"`
+}
+
+// ParseLedgers streams the ledger response.
+func ParseLedgers(r io.Reader, fn func(Ledger) error) error {
+	return each(r, "LEDGER", func(x *xLedger) error {
+		op, err := ParseAmount(x.Opening)
+		if err != nil {
+			return err
+		}
+		cl, err := ParseAmount(x.Closing)
+		if err != nil {
+			return err
+		}
+		return fn(Ledger{Name: x.Name, GUID: strings.TrimSpace(x.GUID), Parent: strings.TrimSpace(x.Parent),
+			Opening: op, Closing: cl, AlterID: x.AlterID, MasterID: x.MasterID})
+	})
+}
+
+type xLine struct {
+	Ledger string `xml:"LEDGERNAME"`
+	Amount string `xml:"AMOUNT"`
+}
+
+type xVoucher struct {
+	Date      string  `xml:"DATE"`
+	GUID      string  `xml:"GUID"`
+	AlterID   int64   `xml:"ALTERID"`
+	MasterID  int64   `xml:"MASTERID"`
+	Type      string  `xml:"VOUCHERTYPENAME"`
+	Number    string  `xml:"VOUCHERNUMBER"`
+	Party     string  `xml:"PARTYLEDGERNAME"`
+	Reference string  `xml:"REFERENCE"`
+	Narration string  `xml:"NARRATION"`
+	Cancelled string  `xml:"ISCANCELLED"`
+	Optional  string  `xml:"ISOPTIONAL"`
+	Lines     []xLine `xml:"ALLLEDGERENTRIES.LIST"`
+	Lines2    []xLine `xml:"LEDGERENTRIES.LIST"`
+}
+
+// ParseVouchers streams the voucher response one voucher at a time.
+func ParseVouchers(r io.Reader, fn func(Voucher) error) error {
+	return each(r, "VOUCHER", func(x *xVoucher) error {
+		dt, err := ParseDate(x.Date)
+		if err != nil {
+			return fmt.Errorf("voucher %s: bad date %q", x.GUID, x.Date)
+		}
+		v := Voucher{GUID: strings.TrimSpace(x.GUID), Type: x.Type, Number: x.Number, Party: x.Party,
+			Reference: x.Reference, Narration: x.Narration, Date: dt, AlterID: x.AlterID,
+			MasterID: x.MasterID, Cancelled: yes(x.Cancelled), Optional: yes(x.Optional)}
+		for _, l := range append(x.Lines, x.Lines2...) {
+			a, err := ParseAmount(l.Amount)
+			if err != nil {
+				return fmt.Errorf("voucher %s: %w", v.GUID, err)
+			}
+			v.Lines = append(v.Lines, LedgerLine{Ledger: strings.TrimSpace(l.Ledger), Amount: a})
+		}
+		return fn(v)
+	})
+}

@@ -1,0 +1,130 @@
+package tally
+
+import (
+	"io"
+	"strings"
+	"testing"
+	"time"
+)
+
+func d(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
+
+func TestParseAmount(t *testing.T) {
+	cases := map[string]Paise{"": 0, "0": 0, "1234.50": 123450, "-1,234.5": -123450, "12": 1200,
+		".75": 75, "-0.01": -1, "1.005": 101, "-1.005": -101, "+3.10": 310}
+	for in, want := range cases {
+		got, err := ParseAmount(in)
+		if err != nil || got != want {
+			t.Errorf("ParseAmount(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	if _, err := ParseAmount("12a"); err == nil {
+		t.Error("expected error for 12a")
+	}
+}
+
+func TestVoucherRequestBuild(t *testing.T) {
+	x := VoucherRequest("A & B <Co>", d("2025-04-01"), d("2025-04-30"), 120).Build()
+	for _, want := range []string{
+		"<SVCURRENTCOMPANY>A &amp; B &lt;Co&gt;</SVCURRENTCOMPANY>",
+		"<SVFROMDATE>20250401</SVFROMDATE>", "<SVTODATE>20250430</SVTODATE>",
+		"<TYPE>Voucher</TYPE>", "<FILTER>GuruF0</FILTER>",
+		`<SYSTEM TYPE="Formulae" NAME="GuruF0">$AlterID &gt; 120</SYSTEM>`,
+		"AllLedgerEntries.Amount",
+	} {
+		if !strings.Contains(x, want) {
+			t.Errorf("request missing %q", want)
+		}
+	}
+	if strings.Contains(LedgerRequest("X", 0).Build(), "<FILTER>") {
+		t.Error("full ledger request should have no filter")
+	}
+}
+
+func TestChunks(t *testing.T) {
+	m := Chunks(d("2025-04-01"), d("2026-03-31"), false)
+	if len(m) != 12 || !m[0].To.Equal(d("2025-04-30")) || !m[10].To.Equal(d("2026-02-28")) {
+		t.Fatalf("monthly chunks wrong: %v", m)
+	}
+	w := Chunks(d("2025-04-01"), d("2025-04-30"), true)
+	if len(w) != 5 || !w[4].From.Equal(d("2025-04-29")) || !w[4].To.Equal(d("2025-04-30")) {
+		t.Fatalf("weekly chunks wrong: %v", w)
+	}
+	for _, p := range m {
+		if p.To.Sub(p.From) > 31*24*time.Hour {
+			t.Fatal("chunk longer than a month")
+		}
+	}
+}
+
+func TestSanitizer(t *testing.T) {
+	in := "<A>x&#4;y\x01z &amp; &#65; &#13;</A>"
+	b, _ := io.ReadAll(NewSanitizer(strings.NewReader(in)))
+	if got, want := string(b), "<A>xyz &amp; &#65; &#13;</A>"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+const voucherXML = `<ENVELOPE><BODY><DATA><COLLECTION>
+<VOUCHER REMOTEID="g1" VCHTYPE="Sales">
+ <DATE>20250405</DATE><GUID>g1</GUID><ALTERID>501</ALTERID><MASTERID>9</MASTERID>
+ <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME><VOUCHERNUMBER>S/1</VOUCHERNUMBER>
+ <PARTYLEDGERNAME>Ram &amp; Co</PARTYLEDGERNAME><ISCANCELLED>No</ISCANCELLED><NARRATION>a&#4;b</NARRATION>
+ <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ram &amp; Co</LEDGERNAME><AMOUNT>-1180.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+ <ALLLEDGERENTRIES.LIST><LEDGERNAME>Sales 18%</LEDGERNAME><AMOUNT>1000.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+ <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output IGST</LEDGERNAME><AMOUNT>180.00</AMOUNT></ALLLEDGERENTRIES.LIST>
+</VOUCHER>
+<VOUCHER><DATE>20250406</DATE><GUID>g2</GUID><ALTERID>502</ALTERID><ISCANCELLED>Yes</ISCANCELLED></VOUCHER>
+</COLLECTION></DATA></BODY></ENVELOPE>`
+
+func TestParseVouchers(t *testing.T) {
+	var got []Voucher
+	err := ParseVouchers(NewSanitizer(strings.NewReader(voucherXML)), func(v Voucher) error {
+		got = append(got, v)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("want 2 vouchers, got %d", len(got))
+	}
+	v := got[0]
+	if v.Party != "Ram & Co" || v.AlterID != 501 || len(v.Lines) != 3 || v.Narration != "ab" || !v.Date.Equal(d("2025-04-05")) {
+		t.Fatalf("bad voucher: %+v", v)
+	}
+	var sum Paise
+	for _, l := range v.Lines {
+		sum += l.Amount
+	}
+	if sum != 0 {
+		t.Errorf("voucher not balanced: %d", sum)
+	}
+	if !got[1].Cancelled {
+		t.Error("second voucher should be cancelled")
+	}
+}
+
+func TestParseCompaniesAndError(t *testing.T) {
+	x := `<ENVELOPE><COMPANY NAME="TEST MCP"><GUID>c1</GUID><BOOKSFROM>20250401</BOOKSFROM>
+<GSTREGISTRATIONNUMBER>27AAAAA0000A1Z5</GSTREGISTRATIONNUMBER></COMPANY></ENVELOPE>`
+	var cs []Company
+	if err := ParseCompanies(strings.NewReader(x), func(c Company) error { cs = append(cs, c); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 1 || cs[0].Name != "TEST MCP" || cs[0].GSTIN != "27AAAAA0000A1Z5" {
+		t.Fatalf("bad companies %+v", cs)
+	}
+	// Real empty response seen from TallyPrime: CMPINFO count tags must be ignored.
+	empty := `<ENVELOPE><BODY><DESC><CMPINFO><COMPANY>0</COMPANY><LEDGER>0</LEDGER><VOUCHER>0</VOUCHER></CMPINFO></DESC><DATA><COLLECTION> </COLLECTION></DATA></BODY></ENVELOPE>`
+	n := 0
+	ParseCompanies(strings.NewReader(empty), func(Company) error { n++; return nil })
+	ParseVouchers(strings.NewReader(empty), func(Voucher) error { n++; return nil })
+	if n != 0 {
+		t.Errorf("CMPINFO tags parsed as data: %d", n)
+	}
+	e := `<ENVELOPE><LINEERROR>Could not find company</LINEERROR></ENVELOPE>`
+	if err := ParseCompanies(strings.NewReader(e), func(Company) error { return nil }); err == nil {
+		t.Error("expected tally error")
+	}
+}
