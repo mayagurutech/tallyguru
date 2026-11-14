@@ -74,6 +74,10 @@ func TestTaxAndFlags(t *testing.T) {
 			t.Errorf("%s: got %q want %q", name, s.Tag, want)
 		}
 	}
+	// Goods/purchase ledgers never get a TDS question (194Q is per supplier).
+	if s := get(Ledger{Name: "Battery", Groups: []string{"Consumable Goods", "Purchase Accounts"}}, TDS); s.Tag != "" {
+		t.Errorf("purchase ledger got TDS %v", s)
+	}
 	if s := get(Ledger{Name: "P.CGST@6%", Groups: dt}, Tax); s.Tag != "cgst input" {
 		t.Errorf("P.CGST: %v", s)
 	}
@@ -131,7 +135,7 @@ func TestTDSThresholds(t *testing.T) {
 		}
 	}
 	for tag := range Thresholds {
-		if _, ok := Valid(TDS, tag); !ok {
+		if _, ok := Valid(TDS, tag); !ok && tag != "194Q purchase" { // 194Q is per supplier, not a ledger tag
 			t.Errorf("threshold tag %q not a TDS tag", tag)
 		}
 	}

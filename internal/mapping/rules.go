@@ -28,7 +28,7 @@ const (
 // Tags allowed per family. Anything else is refused when the user sets a tag.
 var Tags = map[string][]string{
 	TDS: {"none", "192 salary", "194A interest", "194C contractor", "194H commission",
-		"194I(a) plant rent", "194I(b) building rent", "194J(a) technical", "194J(b) professional", "194Q purchase"},
+		"194I(a) plant rent", "194I(b) building rent", "194J(a) technical", "194J(b) professional"},
 	GST: {"eligible", "blocked 17(5)", "rcm", "exempt", "non-gst"},
 	Tax: {"cgst input", "sgst input", "igst input", "cess input", "cgst output", "sgst output", "igst output",
 		"cess output", "gst rcm payable", "tds payable", "tcs", "other"},
@@ -252,9 +252,10 @@ func Suggest(l Ledger) []Suggestion {
 		} else {
 			add(TDS, Suggestion{Tag: "none", Conf: Low, Reason: "no rule matched"})
 		}
-	} else if purchase {
-		add(TDS, Suggestion{Tag: "194Q purchase", Conf: Low, Reason: "194Q only if buyer turnover > 10 crore and seller purchases > 50 lakh"})
 	}
+	// No TDS question on purchase/goods ledgers: 194Q depends on the supplier (yearly
+	// purchases from one seller over 50 lakh) and the buyer's turnover, not on the ledger.
+	// Phase 4 checks it per supplier.
 	if expense || purchase || l.under("Fixed Assets") {
 		s, ok := matchLedger(gstRules, l)
 		switch {

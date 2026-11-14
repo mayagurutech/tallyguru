@@ -29,7 +29,6 @@ var Label = map[string]string{
 	"194I(b) building rent": "Rent of building, office, godown (194I-b)",
 	"194J(a) technical":     "Technical services, software (194J-a)",
 	"194J(b) professional":  "Professional fees: CA, lawyer, consultant (194J-b)",
-	"194Q purchase":         "Purchase of goods over 50 lakh, if turnover > 10 cr (194Q)",
 
 	"eligible":      "Yes, credit allowed",
 	"blocked 17(5)": "No, blocked: car, food, gifts, club etc. (17(5))",
