@@ -68,6 +68,9 @@ the file; its Settings had no "Developer" page). Target: no JSON editing by the 
   user-level MCP config), backing up any config it changes and showing what it changed.
 - Claude Desktop one-click extension bundle (.mcpb) as the preferred route where supported.
 - Windows installer (Phase 8) runs `install` + `setup` + first `authorise`, then a test question.
+- Updating while an AI app is running: Windows locks a running exe, but allows renaming it.
+  `install` must rename the old exe to *.old.exe, copy the new one, and clean up *.old.exe on
+  the next run. Never tell users to type paths with %VARIABLES% (PowerShell ignores them).
 - `tallyguru uninstall` removes the registration; data deletion stays a separate, confirmed step.
 
 ## 6. Questions for you
