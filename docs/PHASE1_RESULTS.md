@@ -29,7 +29,7 @@
 Sync time on TEST MCP (12 requests) is ~13–23 s, almost all of it the deliberate 1 s pause
 between requests.
 
-## Pilot 1: Advancetech Solution (live, 14 Nov 2026, user's PC)
+## Pilot 1 (MEDIUM): Advancetech Solution (live, 14 Nov 2026, user's PC)
 451 ledgers, 50 groups, 24 stock items, 5,265 vouchers (Apr 2025 – Mar 2026; books from Apr 2023).
 | Measure | Result | Target |
 |---|---|---|
