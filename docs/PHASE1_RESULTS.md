@@ -1,0 +1,44 @@
+# Phase 1 results (as of 14 Nov 2026)
+
+## Built
+| Item | Status |
+|---|---|
+| Skeleton, LICENSE, README, THIRD_PARTY_LICENSES (all MIT/BSD) | Done |
+| Tally connector: 1 request at a time, 60 s timeout, 1 s pause, streaming parse, inline TDL | Done |
+| Sync: monthly/weekly chunks with explicit date filter, AlterID-based incremental, deletes mirrored | Done |
+| Groups, voucher types, stock items; summary tables rebuilt per sync | Done |
+| Trial-balance check after every sync; answers blocked on mismatch | Done |
+| DPDP authorisation gate, encrypted evidence, yearly re-confirmation | Done |
+| Feature setup (CLI), role profiles, read-only; no write tools in Phase 1 | Done |
+| MCP server (in-house, stdio) with 6 read tools | Done |
+| Masking (PAN/Aadhaar/mobile/bank a/c) on every answer; privacy mode (party codes) | Done |
+| One-command client delete (`forget`) | Done |
+| English/Hindi messages; AI told to reply in Hindi when chosen | Done (Hindi = draft, needs review) |
+
+## Measured on TEST MCP (dummy company, 19 ledgers, 37 vouchers, 3 months)
+| Target | Result | Verdict |
+|---|---|---|
+| Server RAM idle < 50 MB | 11–12.5 MB | Met |
+| Server RAM during sync < 150 MB | 13–17.6 MB peak | Met (tiny data; must re-measure on largest pilot) |
+| Tool definitions < 1,500 tokens | ~405 tokens (6 tools) | Met |
+| Typical answer < 500 tokens | 23–124 tokens | Met |
+| Re-sync with no change | 0 vouchers fetched; only light ID lists | Works |
+| TB matches Tally | 19/19 ledgers, books total 0.00, incl. after a real alter + delete | Met on TEST MCP |
+| Common answers < 1 s | Answers read local DB only (milliseconds on TEST MCP) | Re-measure on pilots |
+
+Sync time on TEST MCP (12 requests) is ~13–23 s, almost all of it the deliberate 1 s pause
+between requests.
+
+## Still required before Phase 1 is "done" (needs the user)
+1. Three pilot clients (small, medium, largest): authorise each, then
+   `set ALLOW_LIVE=1` and `tallyguru sync "<company>"`. Record per client:
+   vouchers, sync time per month, peak RAM, TB match, and whether Tally slowed or froze.
+2. Repeat the largest pilot on a 4 GB PC, watching Tally's own RAM in Task Manager.
+3. Phase 1b benchmark against Dhananjay Gokhale's server (same PC, client, 10 questions).
+
+## Known limits / follow-ups
+- GST columns use ledgers under Duties & Taxes named *GST* until Phase 2 ledger mapping.
+- Stock positions stored but untested (TEST MCP has no stock items).
+- Summaries are rebuilt fully after each sync; check cost on the largest pilot.
+- Tally adds ~20 default fields per voucher despite FETCH (~1.1 KB each); revisit if slow.
+- Hindi legal texts are drafts; include in the lawyer review.

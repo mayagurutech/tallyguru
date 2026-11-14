@@ -28,8 +28,10 @@ type Server struct {
 	// Filter, if set, is applied to every tool answer and error before it is sent
 	// (used for masking personal identifiers).
 	Filter func(string) string
-	tools  []Tool
-	mu     sync.Mutex
+	// Instructions, if set, are sent to the AI app at connection time.
+	Instructions string
+	tools        []Tool
+	mu           sync.Mutex
 }
 
 // Add registers tools.
@@ -109,11 +111,15 @@ func (s *Server) handle(req request) (any, *rpcError) {
 				v = sv
 			}
 		}
-		return map[string]any{
+		res := map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": s.Name, "version": s.Version},
-		}, nil
+		}
+		if s.Instructions != "" {
+			res["instructions"] = s.Instructions
+		}
+		return res, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":

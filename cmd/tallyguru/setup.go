@@ -3,16 +3,20 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/mayagurutech/tallyguru/internal/config"
+	"github.com/mayagurutech/tallyguru/internal/i18n"
 )
 
-// runSetup is the feature screen (command-line for now; GUI in Phase 8).
-func runSetup(root string) error {
-	in := bufio.NewReader(os.Stdin)
+func runSetup(root string) error { return setup(root, os.Stdin) }
+
+// setup is the feature screen (command-line for now; GUI in Phase 8).
+func setup(root string, r io.Reader) error {
+	in := bufio.NewReader(r)
 	ask := func(q, def string) string {
 		fmt.Printf("%s [%s]: ", q, def)
 		s, _ := in.ReadString('\n')
@@ -21,31 +25,39 @@ func runSetup(root string) error {
 		}
 		return s
 	}
+	yn := map[bool]string{true: "y", false: "n"}
 	old, err := config.Load(root)
 	if err != nil {
 		return err
 	}
-	fmt.Println("Tally MCP by Guru — feature setup")
-	fmt.Println("Every feature is optional. Only what you switch on is loaded into your AI app.")
+	// Language first, so the rest of the screen is in that language.
+	langCode := "en"
+	if ask("Language / भाषा: en or hi", old.Language) == "hi" {
+		langCode = "hi"
+	}
+	L := i18n.Of(langCode)
+
+	fmt.Println(i18n.T(L, "setup_title"))
+	fmt.Println(i18n.T(L, "setup_intro"))
 	fmt.Println()
 	for i, p := range config.ProfileNames {
 		fmt.Printf("  %d. %-10s %s\n", i+1, p, strings.Join(config.Profiles[p], ", "))
 	}
 	def := "2"
 	for i, p := range config.ProfileNames {
-		if p == old.Profile {
+		if strings.TrimSuffix(old.Profile, "*") == p {
 			def = strconv.Itoa(i + 1)
 		}
 	}
-	n, _ := strconv.Atoi(ask("Choose a role profile (1-4)", def))
+	n, _ := strconv.Atoi(ask(i18n.T(L, "setup_profile"), def))
 	if n < 1 || n > len(config.ProfileNames) {
 		return fmt.Errorf("choose 1-%d", len(config.ProfileNames))
 	}
 	c, _ := config.FromProfile(config.ProfileNames[n-1])
-	c.Host, c.Port, c.TopN = old.Host, old.Port, old.TopN
+	c.Host, c.Port, c.TopN, c.NoMask, c.Language = old.Host, old.Port, old.TopN, old.NoMask, langCode
 
 	for {
-		fmt.Println("\nModules (number to switch on/off, Enter when done):")
+		fmt.Println("\n" + i18n.T(L, "setup_modules"))
 		for i, m := range config.Modules {
 			mark := "[ ]"
 			if c.Modules[m.ID] {
@@ -53,11 +65,11 @@ func runSetup(root string) error {
 			}
 			note := ""
 			if m.Phase > config.CurrentPhase {
-				note = fmt.Sprintf("  (available from phase %d)", m.Phase)
+				note = i18n.T(L, "setup_later", m.Phase)
 			}
 			fmt.Printf("  %2d. %s %s%s\n", i+1, mark, m.Name, note)
 		}
-		s := ask("Toggle", "")
+		s := ask(i18n.T(L, "setup_toggle"), "")
 		if s == "" {
 			break
 		}
@@ -67,18 +79,11 @@ func runSetup(root string) error {
 			c.Profile = strings.TrimSuffix(c.Profile, "*") + "*" // "*" = adjusted from preset
 		}
 	}
-	c.PrivacyMode = strings.ToLower(ask("Privacy mode: show party names to the AI as codes (P001...)? y/n",
-		map[bool]string{true: "y", false: "n"}[old.PrivacyMode])) == "y"
-	c.ReadOnly = strings.ToLower(ask("Read-only (hide all write tools)? y/n", map[bool]string{true: "y", false: "n"}[c.ReadOnly])) != "n"
-	switch ask("Language: en or hi (Hindi messages come later in Phase 1)", old.Language) {
-	case "hi":
-		c.Language = "hi"
-	default:
-		c.Language = "en"
-	}
+	c.PrivacyMode = strings.ToLower(ask(i18n.T(L, "setup_privacy"), yn[old.PrivacyMode])) == "y"
+	c.ReadOnly = strings.ToLower(ask(i18n.T(L, "setup_readonly"), yn[c.ReadOnly])) != "n"
 	if err := c.Save(root); err != nil {
 		return err
 	}
-	fmt.Printf("\nSaved %s. Modules loading now: %s\n", config.Path(root), strings.Join(c.EnabledList(), ", "))
+	fmt.Println("\n" + i18n.T(L, "setup_saved", config.Path(root), strings.Join(c.EnabledList(), ", ")))
 	return nil
 }

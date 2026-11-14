@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/mayagurutech/tallyguru/internal/i18n"
 	"github.com/mayagurutech/tallyguru/internal/store"
 )
 
@@ -50,18 +51,19 @@ func runForget(root, name string, src store.Source, in io.Reader) error {
 		}
 		return nil
 	})
-	fmt.Printf("This permanently deletes all local data for %q (%s):\n%s\n%s\n  total %d bytes in %d files\n",
-		name, src, dir, strings.Join(files, "\n"), total, len(files))
-	fmt.Println("Your data in TallyPrime is NOT touched. This cannot be undone.")
-	fmt.Println("Close your AI app first if it is running (it may hold the database open).")
-	fmt.Printf("Type the company name exactly to confirm: ")
+	L := lang(root)
+	fmt.Println(i18n.T(L, "forget_header", name, src))
+	fmt.Printf("%s\n%s\n  total %d bytes in %d files\n", dir, strings.Join(files, "\n"), total, len(files))
+	fmt.Println(i18n.T(L, "forget_tally"))
+	fmt.Println(i18n.T(L, "forget_close"))
+	fmt.Print(i18n.T(L, "forget_confirm"))
 	line, _ := bufio.NewReader(in).ReadString('\n')
 	if strings.TrimSpace(line) != name {
-		return fmt.Errorf("name did not match; nothing deleted")
+		return fmt.Errorf("%s", i18n.T(L, "forget_mismatch"))
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return fmt.Errorf("could not delete everything (is the AI app still running?): %w", err)
 	}
-	fmt.Printf("Deleted %s.\n", dir)
+	fmt.Println(i18n.T(L, "forget_done", dir))
 	return nil
 }

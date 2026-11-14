@@ -56,7 +56,11 @@ type Record struct {
 	FY                     string // e.g. "2026-27"
 	AcceptedAt             time.Time
 	NoticeSHA256           string // fingerprint of the notice text the user accepted
+	NoticeLang             string `json:",omitempty"` // language the notice was shown in
 }
+
+// Sum returns the SHA-256 fingerprint (hex) of b.
+func Sum(b []byte) string { return sum(b) }
 
 // FY returns the Indian financial year (April–March) containing t, e.g. "2026-27".
 func FY(t time.Time) string {
@@ -142,7 +146,9 @@ func (s Store) Add(r Record, evidence []byte) error {
 		}
 		r.SHA256, r.Bytes = sum(evidence), len(evidence)
 	}
-	r.NoticeSHA256 = sum([]byte(Notice))
+	if r.NoticeSHA256 == "" { // caller sets it when the notice was shown in another language
+		r.NoticeSHA256 = sum([]byte(Notice))
+	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}

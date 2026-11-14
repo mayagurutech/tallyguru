@@ -13,6 +13,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/auth"
 	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
+	"github.com/mayagurutech/tallyguru/internal/i18n"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/tally"
 )
@@ -76,21 +77,29 @@ func runAuthorise(ctx context.Context, c *tally.Client, args []string, src store
 		}
 	}
 
-	fmt.Printf("\nCompany: %s   GSTIN: %s   Source: %s   Financial year: %s\n\n", co.Name, dash(co.GSTIN), src, r.FY)
-	fmt.Println(auth.Notice)
+	L := lang(root)
+	notice := i18n.T(L, "notice")
+	fmt.Printf("\n%s\n\n", i18n.T(L, "company_line", co.Name, dash(co.GSTIN), src, r.FY))
+	fmt.Println(notice)
 	fmt.Println()
-	fmt.Println(auth.Disclaimer)
+	fmt.Println(i18n.T(L, "disclaimer"))
 	if r.Kind == auth.Owner {
-		fmt.Println("\nOwner's declaration:")
-		fmt.Println(auth.OwnerDeclaration)
+		fmt.Println("\n" + i18n.T(L, "owner_heading"))
+		fmt.Println(i18n.T(L, "owner_declaration"))
 	} else {
-		fmt.Printf("\nAuthorisation file: %s (%d bytes)\n", r.FileName, len(data))
+		fmt.Println("\n" + i18n.T(L, "auth_file", r.FileName, len(data)))
 	}
-	fmt.Printf("\nType %s to accept and record this authorisation: ", auth.ConfirmWord)
+	words := i18n.ConfirmWords[L]
+	fmt.Print("\n" + i18n.T(L, "type_agree", words[0]))
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	if strings.TrimSpace(line) != auth.ConfirmWord {
-		return fmt.Errorf("not accepted; nothing recorded")
+	ok := false
+	for _, w := range words {
+		ok = ok || strings.TrimSpace(line) == w
 	}
+	if !ok {
+		return fmt.Errorf("%s", i18n.T(L, "not_accepted"))
+	}
+	r.NoticeLang, r.NoticeSHA256 = string(L), auth.Sum([]byte(notice))
 
 	box, err := crypt.LoadOrCreate(root)
 	if err != nil {
@@ -101,8 +110,17 @@ func runAuthorise(ctx context.Context, c *tally.Client, args []string, src store
 	if err := (auth.Store{Dir: dir, Box: box}).Add(r, data); err != nil {
 		return err
 	}
-	fmt.Printf("\nRecorded (encrypted) in %s. Valid for FY %s.\n", dir, r.FY)
+	fmt.Println("\n" + i18n.T(L, "recorded", dir, r.FY))
 	return nil
+}
+
+// lang reads the chosen language from config (English if unset or unreadable).
+func lang(root string) i18n.Lang {
+	c, err := config.Load(root)
+	if err != nil {
+		return i18n.EN
+	}
+	return i18n.Of(c.Language)
 }
 
 func dash(s string) string {
