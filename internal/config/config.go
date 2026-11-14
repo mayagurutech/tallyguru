@@ -18,6 +18,7 @@ type Module struct {
 // Modules lists every module in display order.
 var Modules = []Module{
 	{"core", "Core: companies, sync status, trial balance, ledgers, outstanding", 1, false},
+	{"mapping", "Ledger mapping: TDS section, GST input, tax and audit tags per ledger", 2, false},
 	{"reports", "Reports and owner MIS", 3, false},
 	{"audit", "Audit checks (3CD, hygiene)", 4, false},
 	{"gst", "GST reconciliation", 4, false},
@@ -31,13 +32,13 @@ var Modules = []Module{
 }
 
 // CurrentPhase is the latest phase built; later modules can be chosen but load nothing yet.
-const CurrentPhase = 1
+const CurrentPhase = 2
 
 // Profiles are presets of modules; the user can adjust afterwards.
 var Profiles = map[string][]string{
 	"owner":      {"core", "reports"},
-	"accountant": {"core", "reports", "gst", "tds", "accounting", "changes", "masters", "bulk", "bank"},
-	"auditor":    {"core", "reports", "audit", "gst", "tds"},
+	"accountant": {"core", "mapping", "reports", "gst", "tds", "accounting", "changes", "masters", "bulk", "bank"},
+	"auditor":    {"core", "mapping", "reports", "audit", "gst", "tds"},
 	"banker":     {"banker"},
 }
 

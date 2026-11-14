@@ -33,6 +33,8 @@ Commands:
                        confirm you hold the business's authorisation (required before
                        sync, yearly). No company: pick from a list. Letter/email optional.
   sync "<company>"     copy books into the local database (month by month, incremental)
+  mapping status|export|import "<company>" [file.csv]
+                       ledger tags (TDS/GST/tax/audit); export to CSV for Excel review
   forget "<company>"   permanently delete all local data for a company (asks to confirm)
 
 Flags:
@@ -82,6 +84,8 @@ func main() {
 		err = runForget(*root, strings.TrimSpace(flag.Arg(1)), store.Source(*source), os.Stdin)
 	case "authorise", "authorize":
 		err = runAuthorise(ctx, c, flag.Args()[1:], store.Source(*source), *root)
+	case "mapping":
+		err = runMapping(*root, flag.Args()[1:], store.Source(*source))
 	case "sync":
 		err = runSync(ctx, c, strings.TrimSpace(flag.Arg(1)), store.Source(*source), *weekly, *full, *root)
 	default:

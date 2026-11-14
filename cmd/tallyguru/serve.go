@@ -34,6 +34,9 @@ func buildServer(root string) (*mcp.Server, error) {
 	if cfg.Enabled("core") {
 		s.Add(tools.Core(env)...)
 	}
+	if cfg.Enabled("mapping") {
+		s.Add(tools.Mapping(env)...)
+	}
 	// Later phases register their modules here, each behind cfg.Enabled(id).
 	return s, nil
 }
