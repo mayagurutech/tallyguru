@@ -29,7 +29,9 @@ Not affiliated with or endorsed by Tally Solutions Pvt. Ltd.
 Usage: tallyguru [flags] <command>
 
 Commands:
-  ping                 check TallyPrime answers on host:port
+  serve                run as an MCP server on stdio (what your AI app starts)
+  setup                choose role profile and features
+  ping                check TallyPrime answers on host:port
   companies            list companies open in TallyPrime
   authorise "<company>" -letter <pdf|jpg|png> | -email <eml|msg> | -owner
                        record the business's authorisation (required before sync, yearly)
@@ -70,6 +72,10 @@ func main() {
 				fmt.Println("No company is open in TallyPrime. Open \"TEST MCP\" and try again.")
 			}
 		}
+	case "serve":
+		err = runServe(*root)
+	case "setup":
+		err = runSetup(*root)
 	case "authorise", "authorize":
 		err = runAuthorise(ctx, c, flag.Args()[1:], store.Source(*source), *root)
 	case "sync":

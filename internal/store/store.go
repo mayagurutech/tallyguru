@@ -108,6 +108,46 @@ func Open(root string, l Label) (*DB, error) {
 	return s, nil
 }
 
+// List returns the labels of every company database under root.
+func List(root string) ([]Label, error) {
+	ents, err := os.ReadDir(root)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Label
+	for _, e := range ents {
+		p := filepath.Join(root, e.Name(), "books.db")
+		if !e.IsDir() {
+			continue
+		}
+		if _, err := os.Stat(p); err != nil {
+			continue
+		}
+		db, err := sql.Open("sqlite", "file:"+p+"?mode=ro")
+		if err != nil {
+			continue
+		}
+		m := map[string]string{}
+		rows, err := db.Query(`SELECT key, value FROM meta WHERE key IN ('company','gstin','source')`)
+		if err == nil {
+			for rows.Next() {
+				var k, v string
+				rows.Scan(&k, &v)
+				m[k] = v
+			}
+			rows.Close()
+		}
+		db.Close()
+		if m["company"] != "" {
+			out = append(out, Label{Company: m["company"], GSTIN: m["gstin"], Source: Source(m["source"])})
+		}
+	}
+	return out, nil
+}
+
 // Meta reads a meta value ("" if missing).
 func (s *DB) Meta(k string) (string, error) {
 	var v string

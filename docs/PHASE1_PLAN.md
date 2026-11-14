@@ -8,7 +8,7 @@
 ## 1. Tech choices (all MIT-compatible)
 | Need | Library | Licence | Why |
 |---|---|---|---|
-| MCP stdio server | github.com/modelcontextprotocol/go-sdk | MIT | Official SDK |
+| MCP stdio server | ~~modelcontextprotocol/go-sdk~~ → in-house (internal/mcp, ~150 lines) | — | Changed 14 Nov 2026: only initialize/ping/tools/list/tools/call are needed; no extra dependency, exact control of tool-definition size |
 | SQLite | modernc.org/sqlite | BSD-3 | Pure Go, no CGO → single .exe |
 | XML | Go stdlib encoding/xml (Decoder.Token streaming) | BSD | No full-document load |
 | Encryption | stdlib crypto/aes (AES-256-GCM) + Windows DPAPI for the key (golang.org/x/sys, BSD) | BSD | Key never stored in plain text |

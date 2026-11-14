@@ -1,0 +1,47 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/mayagurutech/tallyguru/internal/config"
+	"github.com/mayagurutech/tallyguru/internal/crypt"
+	"github.com/mayagurutech/tallyguru/internal/mcp"
+	"github.com/mayagurutech/tallyguru/internal/tools"
+)
+
+// buildServer registers tools for enabled modules only.
+func buildServer(root string) (*mcp.Server, error) {
+	cfg, err := config.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	box, err := crypt.LoadOrCreate(root)
+	if err != nil {
+		return nil, err
+	}
+	env := &tools.Env{Root: root, Cfg: cfg, Box: box, Now: time.Now}
+	s := &mcp.Server{Name: "tally-mcp-by-guru", Version: version}
+	if cfg.Enabled("core") {
+		s.Add(tools.Core(env)...)
+	}
+	// Later phases register their modules here, each behind cfg.Enabled(id).
+	return s, nil
+}
+
+// runServe speaks MCP on stdin/stdout. Reads only the local database: it never calls
+// Tally, so the AI app cannot load Tally. Logs go to stderr only.
+func runServe(root string) error {
+	s, err := buildServer(root)
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, t := range s.Tools() {
+		names = append(names, t.Name)
+	}
+	fmt.Fprintf(os.Stderr, "tally-mcp-by-guru %s serving %d tools: %s\n", version, len(names), strings.Join(names, ", "))
+	return s.Serve(os.Stdin, os.Stdout)
+}
