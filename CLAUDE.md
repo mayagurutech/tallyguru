@@ -140,15 +140,27 @@ Portal data is manual download/upload (direct portal login is out of scope).
 | # | Phase | Done when |
 |---|---|---|
 | 1 | Core: extraction, sync, DB, authorisation gate, feature screen | TB matches Tally on the pilot client (Advancetech Solution, one of the author's largest; changed 14 Nov 2026 by the author from 3 pilots); RAM + freeze targets met on 4 GB PC |
-| 1b | Benchmark vs Dhananjay's server: same PC, client, 10 questions; measure peak RAM (server + Tally), freezes, time/answer, tokens/question | Clearly better on RAM and tokens, else rethink |
+| 1b | Benchmark vs Dhananjay's server: same PC, client, 10 questions; measure peak RAM (server + Tally), freezes, time/answer, tokens/question (tokens measured with AND without the skill layer) | Clearly better on RAM and tokens, else rethink |
 | 2 | Ledger mapping | Pilots fully mapped and confirmed |
 | 3 | Reports + owner MIS | Answers < 1 s; numbers match Tally |
 | 4 | Audit: books-only checks, then GST/TDS portal reco | Results match manual check on pilots |
 | 5 | Accounting: all vouchers, masters, changes | Tested on dummy company; zero wrong postings |
 | 6 | Bulk import + bank statements | 1,000 vouchers in minutes on 4 GB PC; every statement page balances |
 | 7 | Banker snapshot | No personal data in snapshot |
-| 8 | Packaging: installer, code signing (e.g. SignPath free OSS), README, guides, lawyer review | Non-technical user installs unaided |
+| 8 | Packaging: installer, code signing (e.g. SignPath free OSS), README, guides, lawyer review; optional skill layer (one short skill per role profile) | Non-technical user installs unaided; server works fully without the skills |
 | 9 | Public beta with outside CAs, then GitHub release | Beta issues fixed |
+
+## 8a. Skill layer (decided 15 Nov 2026)
+
+- Keep our own MCP server; do not switch to Dhananjay's server + skill (a skill cannot fix
+  chunking, RAM, writes, persistence or raw-row token use).
+- Skills are an optional add-on for Claude apps only. The MCP server must be complete without them
+  (any MCP-capable AI app).
+- One short skill per role profile (Owner, Accountant, Auditor, Banker): workflow order, when to
+  stop and ask, judgment rules ("flag, don't conclude", auditor signs off, no compliance claims).
+  Move long guidance out of tool descriptions into skills to keep tool definitions small.
+- Draft skill playbooks from Phase 4 onward, alongside each audit/reco workflow; ship in Phase 8.
+- Skill text follows the same legal wording rules (§7, §7a).
 
 ## 9. Open items to verify in Phase 1
 
