@@ -206,22 +206,31 @@ func TestAgeingBillWiseAndMSME(t *testing.T) {
 	db.Exec(`INSERT INTO ledger_map VALUES('6','flag','creditor msme','auto','','rule','')`)
 	// Shyam: Tally bill of 50,000 dated 10-Apr; the other 20,000 is on account (FIFO).
 	db.Exec(`INSERT INTO bills VALUES('Shyam','P-1','2026-04-10',5000000,0)`)
-	asOf, _ := time.Parse(time.DateOnly, "2026-05-01")
+	// As on today (after the last entry): Tally's open bills are used. 82 days old.
+	asOf, _ := time.Parse(time.DateOnly, "2026-07-01")
 	r, err := AgeParties(db.DB, "Sundry Creditors", 1, asOf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := r.Parties[0]
-	if !p.BillWise || p.Total != 70000*rs || p.By[0] != 70000*rs {
+	if !p.BillWise || p.Total != 70000*rs || p.By[2] != 70000*rs {
 		t.Errorf("party %+v", p)
 	}
-	if r.NMSMEOver != 0 {
-		t.Errorf("21 days is within 45: %+v", r)
-	}
-	asOf, _ = time.Parse(time.DateOnly, "2026-06-15") // 66 days
-	r, _ = AgeParties(db.DB, "Sundry Creditors", 1, asOf)
-	if r.MSMEOver != 70000*rs || r.NMSMEOver != 1 || r.By[2] != 70000*rs {
+	if r.MSMEOver != 70000*rs || r.NMSMEOver != 1 {
 		t.Errorf("MSME over 45: %+v", r)
+	}
+	// As on a past date (year-end style): open bills are as of now, so not used; FIFO up to
+	// that date. 21 days: within 45.
+	asOf, _ = time.Parse(time.DateOnly, "2026-05-01")
+	r, _ = AgeParties(db.DB, "Sundry Creditors", 1, asOf)
+	p = r.Parties[0]
+	if p.BillWise || p.Total != 70000*rs || p.By[0] != 70000*rs || r.NMSMEOver != 0 {
+		t.Errorf("past date: %+v", r)
+	}
+	// Before the purchase: nothing owed.
+	asOf, _ = time.Parse(time.DateOnly, "2026-04-05")
+	if r, _ = AgeParties(db.DB, "Sundry Creditors", 1, asOf); r.Total != 0 {
+		t.Errorf("before the bill: %+v", r)
 	}
 }
 
@@ -230,10 +239,10 @@ func TestAgeingBillsExceedBalance(t *testing.T) {
 	// Shyam owes 70,000 but Tally shows open bills of 50,000 (10-Apr) and 40,000 (1-Jan):
 	// 20,000 paid on account. The balance is the newest bills: 50,000 + 20,000 of the old one.
 	db.Exec(`INSERT INTO bills VALUES('Shyam','P-1','2026-04-10',5000000,0),('Shyam','P-0','2026-01-01',4000000,0)`)
-	asOf, _ := time.Parse(time.DateOnly, "2026-05-01")
+	asOf, _ := time.Parse(time.DateOnly, "2026-07-01")
 	r, _ := AgeParties(db.DB, "Sundry Creditors", 1, asOf)
 	p := r.Parties[0]
-	if p.Total != 70000*rs || p.By[0] != 50000*rs || p.By[3] != 20000*rs || r.Unadjusted != 20000*rs {
+	if p.Total != 70000*rs || p.By[2] != 50000*rs || p.By[4] != 20000*rs || r.Unadjusted != 20000*rs {
 		t.Errorf("%+v / unadjusted %d", p, r.Unadjusted)
 	}
 	var sum int64

@@ -10,9 +10,10 @@ func TestProfiles(t *testing.T) {
 	if a.ReadOnly {
 		t.Error("accountant should not be read-only by default")
 	}
-	// Phase 3: core + mapping + reports load; write modules stay off until Phase 5.
-	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"core", "mapping", "reports"}) {
-		t.Errorf("phase 3 accountant enabled = %v", got)
+	// Phase 4: core, mapping, reports and the GST/TDS reco modules load; write modules stay
+	// off until Phase 5. (The accountant profile has no audit module; the auditor's has.)
+	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"core", "gst", "mapping", "reports", "tds"}) {
+		t.Errorf("phase 4 accountant enabled = %v", got)
 	}
 	for _, p := range []string{"owner", "auditor", "banker"} {
 		c, _ := FromProfile(p)

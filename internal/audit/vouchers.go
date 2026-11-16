@@ -1,0 +1,263 @@
+package audit
+
+import (
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/mayagurutech/tallyguru/internal/mapping"
+)
+
+type dayKey struct{ date, ledger string }
+
+type dayAgg struct {
+	amount   int64
+	vouchers []string
+}
+
+type tdsAgg struct {
+	tag, expense  string
+	total, maxOne int64
+	month         map[string]int64
+	vouchers      []string
+}
+
+type dupKey struct {
+	typ, party string
+	value      int64
+}
+
+type dupSeen struct{ date, guid string }
+
+// state collects every per-voucher check in one pass.
+type state struct {
+	ls                                map[string]*ledger
+	cashPay, cashRec, loanIn, loanOut map[dayKey]*dayAgg
+	tds                               map[[2]string]*tdsAgg // party, expense ledger
+	tdsSeen                           map[string]bool       // parties with TDS in any voucher
+	related                           map[string]*Issue
+	dups                              map[dupKey][]dupSeen
+	numbers                           map[[2]string][]string // type+number -> guids
+	round, sunday                     []Issue
+}
+
+func newState(ls map[string]*ledger) *state {
+	return &state{ls: ls, cashPay: map[dayKey]*dayAgg{}, cashRec: map[dayKey]*dayAgg{}, loanIn: map[dayKey]*dayAgg{},
+		loanOut: map[dayKey]*dayAgg{}, tds: map[[2]string]*tdsAgg{}, tdsSeen: map[string]bool{}, related: map[string]*Issue{},
+		dups: map[dupKey][]dupSeen{}, numbers: map[[2]string][]string{}}
+}
+
+func (s *state) led(n string) *ledger {
+	if l := s.ls[n]; l != nil {
+		return l
+	}
+	return &ledger{name: n}
+}
+
+func addDay(m map[dayKey]*dayAgg, date, ledger, guid string, amt int64) {
+	k := dayKey{date, ledger}
+	a := m[k]
+	if a == nil {
+		a = &dayAgg{}
+		m[k] = a
+	}
+	a.amount += amt
+	a.vouchers = append(a.vouchers, guid)
+}
+
+func (s *state) add(v voucher) {
+	var cashCr, cashDr, otherCr, otherDr int64
+	var creditors []string
+	hasTDS := false
+	for _, l := range v.lines {
+		x := s.led(l.ledger)
+		switch {
+		case x.cash && l.amount > 0:
+			cashCr += l.amount
+		case x.cash:
+			cashDr += -l.amount
+		case l.amount > 0:
+			otherCr += l.amount
+		default:
+			otherDr += -l.amount
+		}
+		if x.creditor {
+			creditors = append(creditors, x.name)
+		}
+		if x.tdsPayable && l.amount != 0 {
+			hasTDS = true
+		}
+		if x.related && l.amount != 0 {
+			r := s.related[x.name]
+			if r == nil {
+				r = &Issue{Party: x.name}
+				s.related[x.name] = r
+			}
+			r.Amount += abs(l.amount)
+			r.Vouchers = append(r.Vouchers, v.guid)
+		}
+	}
+	if hasTDS {
+		for _, c := range creditors {
+			s.tdsSeen[c] = true
+		}
+		if v.party != "" {
+			s.tdsSeen[v.party] = true
+		}
+	}
+
+	// Cash paid out: each non-cash debit's share of the cash part of the voucher.
+	if cashCr > 0 && otherDr > 0 {
+		for _, l := range v.lines {
+			x := s.led(l.ledger)
+			if l.amount >= 0 || x.cash || x.bank || x.capital || x.tax {
+				continue
+			}
+			share := -l.amount * cashCr / max(otherDr, cashCr)
+			if x.loan {
+				addDay(s.loanOut, v.date, x.name, v.guid, share)
+				continue
+			}
+			addDay(s.cashPay, v.date, x.name, v.guid, share)
+		}
+	}
+	// Cash received: each non-cash credit's share of the cash part.
+	if cashDr > 0 && otherCr > 0 {
+		for _, l := range v.lines {
+			x := s.led(l.ledger)
+			if l.amount <= 0 || x.cash || x.bank {
+				continue
+			}
+			share := l.amount * cashDr / max(otherCr, cashDr)
+			if x.loan { // loans/deposits have their own check (269SS), not 269ST
+				addDay(s.loanIn, v.date, x.name, v.guid, share)
+				continue
+			}
+			addDay(s.cashRec, v.date, x.name, v.guid, share)
+		}
+	}
+
+	// TDS: expense debits on ledgers with a TDS section, by party (creditor in the voucher,
+	// else the voucher's party, else the expense ledger itself when paid directly).
+	for _, l := range v.lines {
+		x := s.led(l.ledger)
+		if l.amount >= 0 || x.tdsTag == "" || x.tdsTag == "none" {
+			continue
+		}
+		party := v.party
+		if len(creditors) > 0 {
+			party = creditors[0]
+		}
+		if party == "" || s.led(party).cash || s.led(party).bank {
+			party = x.name
+		}
+		k := [2]string{party, x.name}
+		a := s.tds[k]
+		if a == nil {
+			a = &tdsAgg{tag: x.tdsTag, expense: x.name, month: map[string]int64{}}
+			s.tds[k] = a
+		}
+		a.total += -l.amount
+		a.maxOne = max(a.maxOne, -l.amount)
+		a.month[v.date[:7]] += -l.amount
+		a.vouchers = append(a.vouchers, v.guid)
+	}
+
+	if v.party != "" && v.value > 0 {
+		k := dupKey{v.typ, v.party, v.value}
+		s.dups[k] = append(s.dups[k], dupSeen{v.date, v.guid})
+	}
+	if v.number != "" {
+		k := [2]string{v.typ, v.number}
+		s.numbers[k] = append(s.numbers[k], v.guid)
+	}
+	if (v.base == "Journal" || v.base == "Payment") && v.value >= Limits.RoundMin && v.value%Limits.RoundMultiple == 0 {
+		s.round = append(s.round, Issue{Date: ddmmyyyy(v.date), Party: v.party, Amount: v.value,
+			Detail: v.typ + " " + v.number, Vouchers: []string{v.guid}})
+	}
+	if t, err := time.Parse(time.DateOnly, v.date); err == nil && t.Weekday() == time.Sunday {
+		s.sunday = append(s.sunday, Issue{Date: ddmmyyyy(v.date), Party: v.party, Amount: v.value,
+			Detail: v.typ + " " + v.number, Vouchers: []string{v.guid}})
+	}
+}
+
+func dayIssues(m map[dayKey]*dayAgg, over func(int64) bool, detail string) []Issue {
+	var out []Issue
+	for k, a := range m {
+		if over(a.amount) {
+			d := detail
+			if len(a.vouchers) > 1 {
+				d += fmt.Sprintf(" (%d entries that day)", len(a.vouchers))
+			}
+			out = append(out, Issue{Date: ddmmyyyy(k.date), Party: k.ledger, Amount: a.amount, Detail: d, Vouchers: a.vouchers})
+		}
+	}
+	return out
+}
+
+func (s *state) finish(rs map[string]*Result) {
+	rs["cash_payments"].Issues = dayIssues(s.cashPay, func(a int64) bool { return a > Limits.CashPayment }, "cash paid")
+	rs["cash_payments"].Note = "Grouped by ledger and day; where an expense ledger is shown, check who was paid. Exceptions (e.g. payments to government, banks) are for the auditor."
+	rs["cash_receipts"].Issues = dayIssues(s.cashRec, func(a int64) bool { return a >= Limits.CashReceipt }, "cash received")
+	rs["cash_loans_taken"].Issues = dayIssues(s.loanIn, func(a int64) bool { return a >= Limits.CashLoan }, "loan/deposit taken in cash")
+	rs["cash_loans_repaid"].Issues = dayIssues(s.loanOut, func(a int64) bool { return a >= Limits.CashLoan }, "loan/deposit repaid in cash")
+
+	for k, a := range s.tds {
+		if s.tdsSeen[k[0]] {
+			continue
+		}
+		due := false
+		if t, ok := mapping.Thresholds[a.tag]; ok && t.Monthly > 0 {
+			for _, m := range a.month {
+				due = due || mapping.Due(a.tag, m, 0)
+			}
+		} else {
+			due = mapping.Due(a.tag, a.maxOne, a.total-a.maxOne)
+		}
+		if due {
+			rs["tds_not_deducted"].Issues = append(rs["tds_not_deducted"].Issues, Issue{Party: k[0], Amount: a.total,
+				Detail: fmt.Sprintf("%s via %s; no TDS line in any entry with this party", a.tag, a.expense), Vouchers: a.vouchers})
+		}
+	}
+
+	for _, r := range s.related {
+		r.Detail = fmt.Sprintf("%d entries (debits and credits together)", len(r.Vouchers))
+		rs["related_parties"].Issues = append(rs["related_parties"].Issues, *r)
+	}
+	if len(s.related) == 0 {
+		rs["related_parties"].Note = "No ledger is tagged 'related party' in the ledger mapping; tag them to use this check."
+	}
+
+	for k, seen := range s.dups {
+		if len(seen) < 2 {
+			continue
+		}
+		sort.Slice(seen, func(i, j int) bool { return seen[i].date < seen[j].date })
+		for i := 1; i < len(seen); i++ {
+			a, _ := time.Parse(time.DateOnly, seen[i-1].date)
+			b, _ := time.Parse(time.DateOnly, seen[i].date)
+			if days := int(b.Sub(a).Hours() / 24); days <= Limits.DuplicateDays {
+				rs["duplicates"].Issues = append(rs["duplicates"].Issues, Issue{Date: ddmmyyyy(seen[i].date), Party: k.party, Amount: k.value,
+					Detail:   fmt.Sprintf("same type (%s), party and amount %d day(s) after %s", k.typ, days, ddmmyyyy(seen[i-1].date)),
+					Vouchers: []string{seen[i-1].guid, seen[i].guid}})
+			}
+		}
+	}
+	for k, gs := range s.numbers {
+		if len(gs) > 1 {
+			rs["duplicates"].Issues = append(rs["duplicates"].Issues, Issue{Party: "", Amount: 0,
+				Detail: fmt.Sprintf("voucher number %q used %d times in %s", k[1], len(gs), k[0]), Vouchers: gs})
+		}
+	}
+	rs["duplicates"].Note = fmt.Sprintf("Same type, party and amount within %d days, or a voucher number used twice. Recurring entries (rent, salary) will show; judge each.", Limits.DuplicateDays)
+	rs["round_sums"].Issues = s.round
+	rs["round_sums"].Note = fmt.Sprintf("Journals and payments in exact multiples of %s, of %s or more.", rupees(Limits.RoundMultiple), rupees(Limits.RoundMin))
+	rs["sunday_entries"].Issues = s.sunday
+}
+
+func abs(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

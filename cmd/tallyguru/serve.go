@@ -11,6 +11,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/i18n"
 	"github.com/mayagurutech/tallyguru/internal/mask"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
+	"github.com/mayagurutech/tallyguru/internal/sections"
 	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/tools"
 )
@@ -39,6 +40,13 @@ func buildServer(root string) (*mcp.Server, error) {
 	}
 	if cfg.Enabled("reports") {
 		s.Add(tools.Reports(env)...)
+	}
+	if cfg.Enabled("audit") {
+		// Section pairs (2025 Act with 1961 in brackets): the user's corrected copy if present.
+		if err := sections.Load(root); err != nil {
+			return nil, fmt.Errorf("%s: %w", sections.FileName, err)
+		}
+		s.Add(tools.Audit(env)...)
 	}
 	// Later phases register their modules here, each behind cfg.Enabled(id).
 	return s, nil

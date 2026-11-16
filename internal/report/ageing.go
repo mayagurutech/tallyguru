@@ -65,13 +65,24 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 		msme         bool
 	}
 	var ps []party
-	// Balances from month_ledger (built from the same accounting vouchers), in one pass.
+	// As on a past date (e.g. the year end for the MSME check): balances from entries up to
+	// that date, and Tally's open bills (which are as of now) are not used; FIFO for all.
+	var last string
+	db.QueryRow(`SELECT COALESCE(MAX(date),'') FROM vouchers`).Scan(&last)
+	asOfDay := asOf.Format(time.DateOnly)
+	current := asOfDay >= last
+	// Current: balances from month_ledger in one pass. Past: from lines up to the date.
+	mv := `SELECT ledger, SUM(cr-dr) t FROM month_ledger WHERE ledger IN (SELECT name FROM pl) GROUP BY ledger`
+	if !current {
+		mv = `SELECT vl.ledger, SUM(vl.amount) t FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
+		      WHERE vl.ledger IN (SELECT name FROM pl) AND v.date <= ?2 GROUP BY vl.ledger`
+	}
 	rows, err := db.Query(`WITH pl AS (SELECT name, guid, parent, opening FROM ledgers
 		  WHERE parent = ?1 OR parent IN (SELECT name FROM group_anc WHERE ancestor = ?1)),
-		mv AS (SELECT ledger, SUM(cr-dr) t FROM month_ledger WHERE ledger IN (SELECT name FROM pl) GROUP BY ledger)
+		mv AS (`+mv+`)
 		SELECT pl.name, pl.parent, pl.opening + COALESCE(mv.t, 0),
 		EXISTS(SELECT 1 FROM ledger_map m WHERE m.guid = pl.guid AND m.family = 'flag' AND m.tag = 'creditor msme')
-		FROM pl LEFT JOIN mv ON mv.ledger = pl.name`, group)
+		FROM pl LEFT JOIN mv ON mv.ledger = pl.name`, group, asOfDay)
 	if err != nil {
 		return nil, err
 	}
@@ -86,17 +97,19 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 	rows.Close()
 
 	bills := map[string][][2]any{} // party -> (date, amount natural side)
-	rows, err = db.Query(`SELECT party, bill_date, closing * ? FROM bills`, sign)
-	if err != nil {
-		return nil, err
+	if current {
+		rows, err = db.Query(`SELECT party, bill_date, closing * ? FROM bills`, sign)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var p, d string
+			var a int64
+			rows.Scan(&p, &d, &a)
+			bills[p] = append(bills[p], [2]any{d, a})
+		}
+		rows.Close()
 	}
-	for rows.Next() {
-		var p, d string
-		var a int64
-		rows.Scan(&p, &d, &a)
-		bills[p] = append(bills[p], [2]any{d, a})
-	}
-	rows.Close()
 
 	days := func(d string) int {
 		t, err := time.Parse(time.DateOnly, d)
@@ -152,13 +165,13 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 			// Balance not covered by open bills (on-account entries): aged by FIFO like any
 			// other party, so the party total still equals the ledger.
 			if left > 0 {
-				if err := fifo(db, p.name, sign, left, booksFrom, add); err != nil {
+				if err := fifo(db, p.name, sign, left, booksFrom, asOfDay, add); err != nil {
 					return nil, err
 				}
 			}
 		} else {
 			r.NFIFO++
-			if err := fifo(db, p.name, sign, nat, booksFrom, add); err != nil {
+			if err := fifo(db, p.name, sign, nat, booksFrom, asOfDay, add); err != nil {
 				return nil, err
 			}
 		}
@@ -180,9 +193,9 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 
 // fifo spreads amount over the party's latest natural-side entries, newest first; anything
 // left over is the opening balance, dated at the start of the books.
-func fifo(db *sql.DB, ledger string, sign, amount int64, booksFrom string, add func(string, int64)) error {
+func fifo(db *sql.DB, ledger string, sign, amount int64, booksFrom, asOf string, add func(string, int64)) error {
 	rows, err := db.Query(`SELECT v.date, vl.amount * ? FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
-		WHERE vl.ledger = ? AND vl.amount * ? > 0 ORDER BY v.date DESC, v.alter_id DESC`, sign, ledger, sign)
+		WHERE vl.ledger = ? AND vl.amount * ? > 0 AND v.date <= ? ORDER BY v.date DESC, v.alter_id DESC`, sign, ledger, sign, asOf)
 	if err != nil {
 		return err
 	}
