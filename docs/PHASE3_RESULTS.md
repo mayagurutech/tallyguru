@@ -1,4 +1,28 @@
-# Phase 3 results (in progress)
+# Phase 3 results
+
+## Summary against the targets (16 Nov 2026, pilot: Advancetech Solution, 3.9 GB PC)
+
+Done-criterion: answers < 1 s; numbers match Tally. **Met.**
+
+| Target | Result | Status |
+|---|---|---|
+| Common answers < 1 s after sync | 0.1–0.5 s per report in the running server (MIS 109 ms; GST, the slowest part, 248 ms) | Met |
+| Numbers match Tally | P&L and Balance Sheet by group: match (author checked on Tally's screens). Net profit = Tally's own P&L A/c closing. Ageing totals = Tally-matched trial balance | Met |
+| Self-checks on derived reports | Both Balance Sheet layouts balance; cash flow ties to the cash movement; party ageing totals = ledger balances | Met |
+| Typical answer < 500 tokens | MIS ~300; other reports ~150–450; Excel exports return only a path | Met |
+| Tool definitions < 1,500 tokens per profile | Owner ~754; Accountant/Auditor ~996 (`run_report` alone ~260); now a unit test | Met |
+| Server RAM < 50 MB idle | 20.1 MB working set (55 MB private: reserved by Go, not in use) | Met |
+| RAM on the largest job | 32.2 MB peak while writing the full-year Day Book (3,107 vouchers, 6,855 lines) to Excel | Met |
+| New dependencies | None (own .xlsx writer on the standard library) | — |
+
+Not compared with Tally (no matching Tally screen, or later phase): the age split within buckets
+(only 1 of 22 parties is bill-wise), ratios and cash flow (derived from the matched P&L/BS),
+GST and TDS summaries (portal reconciliation is Phase 4).
+
+Found on the pilot and fixed in this phase: masking hid section numbers; reports failed without
+mapping; ageing with bills beyond the balance; past balance sheets with stock; three mapping-rule
+gaps (GST output tagged input, TDS under Provisions missed, interest on late TDS tagged 194A);
+reports 10x faster.
 
 ## Step 1–2: P&L and Balance Sheet (16 Nov 2026)
 

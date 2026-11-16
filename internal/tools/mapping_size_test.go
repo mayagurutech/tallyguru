@@ -14,3 +14,28 @@ func TestMappingToolSize(t *testing.T) {
 		t.Logf("mapping tool definitions: ~%d tokens", tok)
 	}
 }
+
+// Target: tool definitions < 1,500 tokens per profile (about 4 characters a token).
+func TestProfileToolSize(t *testing.T) {
+	e, _ := env(t)
+	for _, p := range []struct {
+		name string
+		mods [][]byte
+	}{
+		{"owner (core + reports)", [][]byte{mustJSON(Core(e)), mustJSON(Reports(e))}},
+		{"accountant/auditor (core + mapping + reports)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e))}},
+	} {
+		n := 0
+		for _, b := range p.mods {
+			n += len(b)
+		}
+		if tok := n / 4; tok > 1500 {
+			t.Errorf("%s: ~%d tokens, over 1,500", p.name, tok)
+		} else {
+			t.Logf("%s: ~%d tokens", p.name, tok)
+		}
+	}
+	t.Logf("run_report alone: ~%d tokens", len(mustJSON(Reports(e)))/4)
+}
+
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
