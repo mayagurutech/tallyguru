@@ -247,3 +247,59 @@ func TestAgeingBillsExceedBalance(t *testing.T) {
 		t.Errorf("buckets %d != total %d", sum, p.Total)
 	}
 }
+
+func TestRatios(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	got := map[string]Ratio{}
+	for _, r := range b.Ratios() {
+		got[r.Name] = r
+	}
+	// Current assets 2,28,000 / current liabilities 73,000; debt 20,000 / equity 1,35,000.
+	if r := got["Current ratio"]; !r.OK || int(r.Value*100) != 312 {
+		t.Errorf("current %+v", r)
+	}
+	if r := got["Debt-equity"]; int(r.Value*1000) != 148 {
+		t.Errorf("debt-equity %+v", r)
+	}
+	if r := got["Net profit margin"]; int(r.Value) != 35 {
+		t.Errorf("NP %+v", r)
+	}
+	if r := got["Interest cover"]; r.OK {
+		t.Errorf("no finance costs: interest cover must be n/a, got %+v", r)
+	}
+}
+
+func TestCashFlowTies(t *testing.T) {
+	db := books(t)
+	for _, p := range []Period{{"2026-04", "2026-06"}, {"2026-05", "2026-06"}} {
+		b := load(t, db, p.From, p.To)
+		st, err := LoadStart(db.DB, "TEST MCP", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cf := b.CashFlowFrom(st)
+		if cf.Diff != 0 {
+			t.Errorf("%v: does not tie by %d (%+v)", p, cf.Diff, cf)
+		}
+	}
+	// Full period: cash 60,000 -> 78,000.
+	b := load(t, db, "2026-04", "2026-06")
+	st, _ := LoadStart(db.DB, "TEST MCP", b.P)
+	cf := b.CashFlowFrom(st)
+	if cf.OpenCash != 60000*rs || cf.CloseCash != 78000*rs || cf.Net != 18000*rs || cf.Financing.Total != 20000*rs {
+		t.Errorf("%+v", cf)
+	}
+}
+
+func TestPastBalanceSheetBalances(t *testing.T) {
+	// May: closing stock unknown (latest month is June) -> stock stays at opening, still balances.
+	for _, p := range [][2]string{{"2026-04", "2026-04"}, {"2026-04", "2026-05"}, {"2026-05", "2026-03"}} {
+		b := load(t, books(t), p[0], p[1])
+		if bs := b.BSByGroup(); bs.Diff != 0 {
+			t.Errorf("%v: Tally layout differs by %d", p, bs.Diff)
+		}
+		if bs, _ := b.S3BS(); bs.Diff != 0 {
+			t.Errorf("%v: Schedule III differs by %d", p, bs.Diff)
+		}
+	}
+}

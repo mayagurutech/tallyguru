@@ -88,11 +88,11 @@ func s3Head(l bsLedger) (string, bool) {
 	return "Other current assets", false
 }
 
-// S3BS builds the Schedule III balance sheet. Notes list what needs the accountant's review.
-func (b *Books) S3BS() (bs BS, notes []string) {
+// S3Heads totals every balance-sheet head at the period end, natural side positive
+// (liabilities Cr, assets Dr). Reserves include the Profit & Loss A/c.
+func (b *Books) S3Heads() (amt map[string]int64, plOpen, profit, suspense int64) {
 	ls, plOpen := b.bsLedgers()
-	amt := map[string]int64{}
-	var suspense int64
+	amt = map[string]int64{}
 	for _, l := range ls {
 		h, liab := s3Head(l)
 		if liab {
@@ -104,8 +104,14 @@ func (b *Books) S3BS() (bs BS, notes []string) {
 			suspense += l.Bal
 		}
 	}
-	profit := b.ProfitToDate()
+	profit = b.ProfitToDate()
 	amt["Reserves and surplus"] += plOpen + profit
+	return amt, plOpen, profit, suspense
+}
+
+// S3BS builds the Schedule III balance sheet. Notes list what needs the accountant's review.
+func (b *Books) S3BS() (bs BS, notes []string) {
+	amt, plOpen, profit, suspense := b.S3Heads()
 	for _, g := range eqHeads {
 		s := Section{Title: g.Title}
 		for _, h := range g.Heads {

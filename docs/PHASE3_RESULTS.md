@@ -39,3 +39,18 @@ Tally's open bills (newest bills make up the balance); all others use FIFO on le
 
 Fixed during the run: bills beyond the balance were pushed into 0-30 days as a negative amount
 (nonsense percentages). Now the newest bills make up the balance and the excess is reported.
+
+## Step 4: Ratios and cash flow (16 Nov 2026)
+
+`run_report name=ratios` and `name=cashflow`, Apr–Sep 2026, built from the Schedule III heads.
+
+| Check | Result |
+|---|---|
+| Cash flow ties to cash movement | Yes: net change (15,30,008.74) = 41,22,908.97 opening → 25,92,900.23 closing |
+| Ratios | Current 1.26, debt-equity 0.48, GP 84.6%, NP 31.2%, debtor days 3, creditor days 189 (period figures, not annualised) |
+| Answer time | ~0.8–1.3 s including server start |
+| Unit tests | Ratios, cash flow ties (full and part period), past balance sheets balance |
+
+Fixed during the build: when closing stock is unknown (a period ending before the latest month),
+profit to date took off opening stock while the balance sheet kept the stock, so past balance
+sheets did not balance. Now stock moves neither. Caught by the cash flow's self-check.

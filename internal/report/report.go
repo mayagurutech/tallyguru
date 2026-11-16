@@ -328,11 +328,12 @@ func (b *Books) ProfitToDate() (current int64) {
 			current += l.Close()
 		}
 	}
-	open, close, known := b.Stock()
-	if known {
-		current += close
+	// Stock moves the profit only when the closing stock is known; otherwise the balance
+	// sheet keeps stock at its opening value, so profit must not move by it either.
+	if open, close, known := b.Stock(); known {
+		current += close - open
 	}
-	return current - open
+	return current
 }
 
 // bsLedger is one balance-sheet ledger with its closing at the period end.
