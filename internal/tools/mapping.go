@@ -10,7 +10,9 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/store"
 )
 
-var reNum = regexp.MustCompile(`[\d.,]*\d%?( lakh| cr)?( a year)?`)
+// reNum hides amounts and shares (1.2 lakh, 3 cr, 45000 a year, 80%) but keeps
+// section references such as 17(5), 194J(b) and 40A(3), which the user needs.
+var reNum = regexp.MustCompile(`\d[\d.,]*( lakh| cr)( a year)?|\d[\d.,]* a year|\d[\d.,]*%`)
 
 // MapPage is how many ledgers one review page shows.
 const MapPage = 15 // keeps a page under the 500-token answer target

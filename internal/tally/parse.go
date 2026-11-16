@@ -285,7 +285,7 @@ func ParseVoucherTypes(r io.Reader, fn func(VoucherType) error) error {
 // StockItem closing position. Quantity is kept as Tally's text (e.g. "10 Nos").
 type StockItem struct {
 	Name, Parent, Unit, ClosingQty string
-	ClosingValue                   Paise
+	ClosingValue, OpeningValue     Paise
 }
 
 type xStock struct {
@@ -294,6 +294,7 @@ type xStock struct {
 	Unit  string `xml:"BASEUNITS"`
 	Qty   string `xml:"CLOSINGBALANCE"`
 	Value string `xml:"CLOSINGVALUE"`
+	Open  string `xml:"OPENINGVALUE"`
 }
 
 // ParseStockItems streams stock items.
@@ -303,7 +304,11 @@ func ParseStockItems(r io.Reader, fn func(StockItem) error) error {
 		if err != nil {
 			return fmt.Errorf("stock item %q: %w", x.Name, err)
 		}
-		return fn(StockItem{Name: x.Name, Parent: primaryParent(x.Par), Unit: strings.TrimSpace(x.Unit),
+		o, err := ParseAmount(x.Open)
+		if err != nil {
+			return fmt.Errorf("stock item %q opening: %w", x.Name, err)
+		}
+		return fn(StockItem{OpeningValue: o, Name: x.Name, Parent: primaryParent(x.Par), Unit: strings.TrimSpace(x.Unit),
 			ClosingQty: strings.TrimSpace(x.Qty), ClosingValue: v})
 	})
 }

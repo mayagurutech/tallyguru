@@ -115,7 +115,7 @@ func VoucherTypeRequest(company string) CollectionRequest {
 // StockItemRequest lists stock items with closing quantity and value.
 func StockItemRequest(company string, from, to time.Time) CollectionRequest {
 	return CollectionRequest{ID: "GuruStock", Type: "StockItem", Company: company, From: from, To: to,
-		Fetch: []string{"Name", "Parent", "BaseUnits", "ClosingBalance", "ClosingValue"}}
+		Fetch: []string{"Name", "Parent", "BaseUnits", "ClosingBalance", "ClosingValue", "OpeningValue"}}
 }
 
 // ChangedVouchersRequest lists vouchers altered or created after the given AlterID, across

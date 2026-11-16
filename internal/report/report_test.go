@@ -1,0 +1,186 @@
+package report
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mayagurutech/tallyguru/internal/store"
+	"github.com/mayagurutech/tallyguru/internal/tally"
+)
+
+const rs = 100 // paise per rupee
+
+// books: opening capital 1,00,000 = cash 60,000 + stock 40,000 (books from Apr 2026).
+// Apr: sale 1,00,000 on credit; purchase 70,000 on credit. May: rent 5,000 cash; loan 20,000.
+// Jun: advance 3,000 from a customer. Closing stock 50,000.
+// Profit = 1,00,000 - 70,000 + 50,000 - 40,000 - 5,000 = 35,000.
+func books(t *testing.T) *store.DB {
+	t.Helper()
+	db, err := store.Open(t.TempDir(), store.Label{Company: "TEST MCP", Source: store.Live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMeta("books_from", "2026-04-01")
+	db.ReplaceGroups([]tally.Group{
+		{Name: "Capital Account"}, {Name: "Current Assets"}, {Name: "Current Liabilities"}, {Name: "Loans (Liability)"},
+		{Name: "Sundry Debtors", Parent: "Current Assets"}, {Name: "Cash-in-Hand", Parent: "Current Assets"},
+		{Name: "Stock-in-Hand", Parent: "Current Assets"}, {Name: "Sundry Creditors", Parent: "Current Liabilities"},
+		{Name: "Unsecured Loans", Parent: "Loans (Liability)"},
+		{Name: "Sales Accounts", IsRevenue: true, AffectsGrossProfit: true},
+		{Name: "Purchase Accounts", IsRevenue: true, AffectsGrossProfit: true},
+		{Name: "Indirect Expenses", IsRevenue: true},
+	})
+	db.ReplaceLedgers([]tally.Ledger{
+		{GUID: "1", Name: "Capital", Parent: "Capital Account", Opening: 100000 * rs},
+		{GUID: "2", Name: "Cash", Parent: "Cash-in-Hand", Opening: -60000 * rs},
+		{GUID: "3", Name: "Stock", Parent: "Stock-in-Hand", Opening: -40000 * rs, Closing: -50000 * rs},
+		{GUID: "4", Name: "Ram", Parent: "Sundry Debtors"},
+		{GUID: "5", Name: "Gita", Parent: "Sundry Debtors"},
+		{GUID: "6", Name: "Shyam", Parent: "Sundry Creditors"},
+		{GUID: "7", Name: "Loan", Parent: "Unsecured Loans"},
+		{GUID: "8", Name: "Sales", Parent: "Sales Accounts"},
+		{GUID: "9", Name: "Purchases", Parent: "Purchase Accounts"},
+		{GUID: "10", Name: "Rent", Parent: "Indirect Expenses"},
+		{GUID: "11", Name: "Profit & Loss A/c"},
+	})
+	tx, _ := db.BeginVouchers()
+	v := func(g, date string, lines ...tally.LedgerLine) {
+		d, _ := time.Parse(time.DateOnly, date)
+		tx.Put(tally.Voucher{GUID: g, Date: d, Lines: lines})
+	}
+	l := func(n string, a int64) tally.LedgerLine {
+		return tally.LedgerLine{Ledger: n, Amount: tally.Paise(a * rs)}
+	}
+	v("a", "2026-04-05", l("Ram", -100000), l("Sales", 100000))
+	v("b", "2026-04-10", l("Purchases", -70000), l("Shyam", 70000))
+	v("c", "2026-05-01", l("Rent", -5000), l("Cash", 5000))
+	v("d", "2026-05-20", l("Cash", -20000), l("Loan", 20000))
+	v("e", "2026-06-02", l("Cash", -3000), l("Gita", 3000))
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RebuildSummaries(); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func load(t *testing.T, db *store.DB, from, to string) *Books {
+	t.Helper()
+	b, err := Load(db.DB, "TEST MCP", Period{from, to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestParsePeriod(t *testing.T) {
+	cases := []struct{ fy, from, to, want string }{
+		{"", "", "", "2026-04..2026-06"},        // year to date
+		{"2026-27", "", "", "2026-04..2026-06"}, // running year stops at the latest month
+		{"2025-26", "", "", "2025-04..2026-03"}, // closed year: full
+		{"", "2026-05", "2026-05", "2026-05..2026-05"},
+	}
+	for _, c := range cases {
+		p, err := ParsePeriod(c.fy, c.from, c.to, "2026-04", "2026-06")
+		if err != nil || p.From+".."+p.To != c.want {
+			t.Errorf("%+v: got %v %v", c, p, err)
+		}
+	}
+	for _, bad := range [][3]string{{"2026-28", "", ""}, {"26-27", "", ""}, {"", "2026-13", ""}, {"", "2026-06", "2026-04"}} {
+		if _, err := ParsePeriod(bad[0], bad[1], bad[2], "2026-04", "2026-06"); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if FYOf("2027-03") != "2026-27" || FYOf("2027-04") != "2027-28" {
+		t.Error("FYOf")
+	}
+}
+
+func TestPLByGroup(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	r := b.PLByGroup()
+	if r.OpenStock != 40000*rs || r.CloseStock != 50000*rs {
+		t.Errorf("stock %d %d", r.OpenStock, r.CloseStock)
+	}
+	if r.GrossProfit != 40000*rs || r.NetProfit != 35000*rs {
+		t.Errorf("gross %d net %d", r.GrossProfit, r.NetProfit)
+	}
+	if len(b.Warnings()) != 0 {
+		t.Errorf("unexpected warnings %v", b.Warnings())
+	}
+}
+
+func TestPLPartPeriodWarnsOnStock(t *testing.T) {
+	b := load(t, books(t), "2026-05", "2026-05")
+	r := b.PLByGroup()
+	if r.OpenStock != 0 || r.CloseStock != 0 || r.NetProfit != -5000*rs {
+		t.Errorf("May: %+v", r)
+	}
+	if len(b.Warnings()) != 2 {
+		t.Errorf("want 2 stock warnings, got %v", b.Warnings())
+	}
+}
+
+func TestBSByGroupBalances(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	bs := b.BSByGroup()
+	if bs.Diff != 0 || bs.PL != 35000*rs {
+		t.Fatalf("diff %d profit %d", bs.Diff, bs.PL)
+	}
+	if bs.Liab[0].Total != 225000*rs {
+		t.Errorf("liabilities %d", bs.Liab[0].Total)
+	}
+}
+
+func TestS3BS(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	bs, notes := b.S3BS()
+	if bs.Diff != 0 {
+		t.Fatalf("diff %d", bs.Diff)
+	}
+	got := map[string]int64{}
+	for _, side := range [][]Section{bs.Liab, bs.Assets} {
+		for _, s := range side {
+			for _, l := range s.Lines {
+				got[l.Label] = l.Amount
+			}
+		}
+	}
+	want := map[string]int64{
+		"Share capital / Owners' capital": 100000 * rs, "Reserves and surplus": 35000 * rs,
+		"Long-term borrowings": 20000 * rs, "Trade payables - others": 70000 * rs,
+		"Other current liabilities": 3000 * rs, // customer advance moved out of receivables
+		"Inventories":               50000 * rs, "Trade receivables": 100000 * rs, "Cash and cash equivalents": 78000 * rs,
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %d, want %d", k, got[k], v)
+		}
+	}
+	if len(notes) < 2 {
+		t.Errorf("notes %v", notes)
+	}
+}
+
+func TestS3PL(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	inc, exp, pbt, tax, _ := b.S3PL()
+	if inc.Total != 100000*rs || pbt != 35000*rs || tax != 0 {
+		t.Errorf("income %d pbt %d tax %d", inc.Total, pbt, tax)
+	}
+	for _, l := range exp.Lines {
+		if l.Label == "Changes in inventories" && l.Amount != -10000*rs {
+			t.Errorf("inventory change %d", l.Amount)
+		}
+	}
+}
+
+func TestGroupLedgers(t *testing.T) {
+	b := load(t, books(t), "2026-04", "2026-06")
+	ls := b.GroupLedgers("Current Assets")
+	if len(ls) != 4 || ls[0].Label != "Ram" {
+		t.Errorf("%+v", ls)
+	}
+}

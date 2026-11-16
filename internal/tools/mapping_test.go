@@ -62,3 +62,17 @@ func TestMappingFlow(t *testing.T) {
 		t.Fatalf("privacy leak:\n%s", rv)
 	}
 }
+
+func TestReasonMask(t *testing.T) {
+	cases := map[string]string{
+		"credit taken on 100% (2.3 lakh a year) but looks blocked: likely blocked credit u/s 17(5)": "credit taken on # (#) but looks blocked: likely blocked credit u/s 17(5)",
+		"rent; 45000 a year":                      "rent; #",
+		"TDS deducted on 80% of it; 194J(b) fees": "TDS deducted on # of it; 194J(b) fees",
+		"cash over 1.5 cr, see 40A(3)":            "cash over #, see 40A(3)",
+	}
+	for in, want := range cases {
+		if got := reNum.ReplaceAllString(in, "#"); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
+		}
+	}
+}

@@ -91,10 +91,12 @@ func Open(root string, l Label) (*DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + mastersSchema + summarySchema); err != nil {
+	if _, err := db.Exec(schema + mastersSchema + summarySchema + mapSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("creating schema: %w", err)
 	}
+	// Columns added after a database was first created (ignored if already there).
+	db.Exec(`ALTER TABLE stock_items ADD COLUMN opening_value INTEGER NOT NULL DEFAULT 0`)
 	s := &DB{DB: db, Label: l, Path: p}
 	for k, v := range map[string]string{"company": l.Company, "gstin": l.GSTIN, "source": string(l.Source)} {
 		if old, _ := s.Meta(k); old != "" && old != v {

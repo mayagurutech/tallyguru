@@ -32,7 +32,7 @@ var Modules = []Module{
 }
 
 // CurrentPhase is the latest phase built; later modules can be chosen but load nothing yet.
-const CurrentPhase = 2
+const CurrentPhase = 3
 
 // Profiles are presets of modules; the user can adjust afterwards.
 var Profiles = map[string][]string{

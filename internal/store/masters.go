@@ -21,7 +21,7 @@ CREATE VIEW acct_vouchers AS SELECT * FROM vouchers WHERE optional = 0 AND type 
   'Physical Stock','Job Work In Order','Job Work Out Order','Material In','Material Out'));
 CREATE TABLE IF NOT EXISTS bills (party TEXT NOT NULL, name TEXT NOT NULL, bill_date TEXT NOT NULL, closing INTEGER NOT NULL, advance INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_bills_party ON bills(party);
-CREATE TABLE IF NOT EXISTS stock_items (name TEXT PRIMARY KEY, parent TEXT NOT NULL, unit TEXT NOT NULL, closing_qty TEXT NOT NULL, closing_value INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stock_items (name TEXT PRIMARY KEY, parent TEXT NOT NULL, unit TEXT NOT NULL, closing_qty TEXT NOT NULL, closing_value INTEGER NOT NULL, opening_value INTEGER NOT NULL DEFAULT 0);
 `
 
 func replaceAll(db *sql.DB, del string, ins string, n int, row func(i int) []any, after ...string) error {
@@ -94,10 +94,10 @@ func (s *DB) ReplaceVoucherTypes(vs []tally.VoucherType) error {
 
 // ReplaceStockItems stores stock closing positions.
 func (s *DB) ReplaceStockItems(ss []tally.StockItem) error {
-	return replaceAll(s.DB, `DELETE FROM stock_items`, `INSERT OR REPLACE INTO stock_items VALUES(?,?,?,?,?)`, len(ss),
+	return replaceAll(s.DB, `DELETE FROM stock_items`, `INSERT OR REPLACE INTO stock_items VALUES(?,?,?,?,?,?)`, len(ss),
 		func(i int) []any {
 			x := ss[i]
-			return []any{x.Name, x.Parent, x.Unit, x.ClosingQty, int64(x.ClosingValue)}
+			return []any{x.Name, x.Parent, x.Unit, x.ClosingQty, int64(x.ClosingValue), int64(x.OpeningValue)}
 		})
 }
 
