@@ -86,7 +86,7 @@ func (s *state) counterparty(v voucher) string {
 func (s *state) add(v voucher) {
 	v.party = s.counterparty(v)
 	var cashCr, cashDr, otherCr, otherDr int64
-	var creditors []string
+	var creditors, credited []string
 	hasTDS := false
 	for _, l := range v.lines {
 		x := s.led(l.ledger)
@@ -102,6 +102,9 @@ func (s *state) add(v voucher) {
 		}
 		if x.creditor {
 			creditors = append(creditors, x.name)
+			if l.amount > 0 {
+				credited = append(credited, x.name)
+			}
 		}
 		if x.tdsPayable && l.amount != 0 {
 			hasTDS = true
@@ -163,12 +166,13 @@ func (s *state) add(v voucher) {
 		if l.amount >= 0 || x.tdsTag == "" || x.tdsTag == "none" {
 			continue
 		}
-		party := v.party
-		if len(creditors) > 0 {
-			party = creditors[0]
-		}
-		if party == "" || s.led(party).cash || s.led(party).bank {
-			party = x.name
+		// The party is a creditor CREDITED in this entry (expense booked against it). Tally's
+		// party field is not used: in a bank payment covering several items it holds just the
+		// first ledger (pilot: rent paid from bank was put on a tea stall). Paid directly from
+		// bank or cash: grouped under the expense ledger, for the auditor to see who was paid.
+		party := x.name
+		if len(credited) == 1 {
+			party = credited[0]
 		}
 		k := [2]string{party, x.name}
 		a := s.tds[k]
@@ -229,12 +233,13 @@ func (s *state) finish(rs map[string]*Result) {
 			continue
 		}
 		due := false
+		// Thresholds are in rupees; amounts here are paise.
 		if t, ok := mapping.Thresholds[a.tag]; ok && t.Monthly > 0 {
 			for _, m := range a.month {
-				due = due || mapping.Due(a.tag, m, 0)
+				due = due || mapping.Due(a.tag, m/100, 0)
 			}
 		} else {
-			due = mapping.Due(a.tag, a.maxOne, a.total-a.maxOne)
+			due = mapping.Due(a.tag, a.maxOne/100, (a.total-a.maxOne)/100)
 		}
 		if due {
 			rs["tds_not_deducted"].Issues = append(rs["tds_not_deducted"].Issues, Issue{Party: k[0], Amount: a.total,

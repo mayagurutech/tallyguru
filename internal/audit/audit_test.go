@@ -164,3 +164,50 @@ func TestOtherChecks(t *testing.T) {
 		t.Error("edit log must say not available")
 	}
 }
+
+// Thresholds are rupees, amounts paise: a 9,000 contractor bill and rent of 34,000 a month
+// must not be listed (the pilot listed both before this was fixed).
+func TestTDSBelowThresholds(t *testing.T) {
+	db := books(t)
+	db.Exec(`INSERT INTO ledger_map VALUES('13','tds','194C contractor','auto','','rule','')`)
+	db.ReplaceLedgers(append([]tally.Ledger{}, // keep the fixture's ledgers and add two
+		tally.Ledger{GUID: "1", Name: "Cash", Parent: "Cash-in-Hand", Opening: -200000 * rs},
+		tally.Ledger{GUID: "2", Name: "Bank", Parent: "Bank Accounts", Opening: -1000000 * rs},
+		tally.Ledger{GUID: "3", Name: "Rent", Parent: "Indirect Expenses"},
+		tally.Ledger{GUID: "4", Name: "Fees", Parent: "Indirect Expenses"},
+		tally.Ledger{GUID: "5", Name: "Ram", Parent: "Sundry Debtors"},
+		tally.Ledger{GUID: "6", Name: "Shyam", Parent: "Sundry Creditors"},
+		tally.Ledger{GUID: "7", Name: "Gopal", Parent: "Sundry Creditors"},
+		tally.Ledger{GUID: "8", Name: "Mohan Loan", Parent: "Unsecured Loans"},
+		tally.Ledger{GUID: "9", Name: "Sales", Parent: "Sales Accounts"},
+		tally.Ledger{GUID: "10", Name: "Suspense", Parent: "Suspense A/c"},
+		tally.Ledger{GUID: "11", Name: "Capital", Parent: "Capital Account", Opening: 1200000 * rs},
+		tally.Ledger{GUID: "12", Name: "TDS Payable", Parent: "Duties & Taxes"},
+		tally.Ledger{GUID: "13", Name: "Repairs", Parent: "Indirect Expenses"},
+		tally.Ledger{GUID: "14", Name: "Fixit", Parent: "Sundry Creditors"},
+		tally.Ledger{GUID: "15", Name: "Landlord", Parent: "Sundry Creditors"}))
+	tx, _ := db.BeginVouchers()
+	d := func(s string) time.Time { x, _ := time.Parse(time.DateOnly, s); return x }
+	tx.Put(tally.Voucher{GUID: "x1", Date: d("2026-06-03"), Type: "Journal", Lines: []tally.LedgerLine{
+		{Ledger: "Repairs", Amount: -9000 * rs}, {Ledger: "Fixit", Amount: 9000 * rs}}})
+	for i, m := range []string{"2026-04-25", "2026-05-25", "2026-06-25"} {
+		tx.Put(tally.Voucher{GUID: "r" + string(rune('0'+i)), Date: d(m), Type: "Journal", Lines: []tally.LedgerLine{
+			{Ledger: "Rent", Amount: -34000 * rs}, {Ledger: "Landlord", Amount: 34000 * rs}}})
+	}
+	tx.Commit()
+	db.RebuildSummaries()
+	rsl, err := Run(db.DB, report.Period{From: "2026-04", To: "2026-06"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rsl {
+		if r.ID != "tds_not_deducted" {
+			continue
+		}
+		for _, i := range r.Issues {
+			if i.Party == "Fixit" || i.Party == "Landlord" {
+				t.Errorf("below the threshold but listed: %+v", i)
+			}
+		}
+	}
+}
