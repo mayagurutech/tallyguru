@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/metrics"
+	"github.com/mayagurutech/tallyguru/internal/statuspage"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/syncjob"
 	"github.com/mayagurutech/tallyguru/internal/tally"
@@ -27,6 +29,8 @@ Usage: tallyguru [flags] <command>
 Commands:
   serve                run as an MCP server on stdio (what your AI app starts)
   setup                choose role profile and features
+  ui                   open the status page in your browser (connection, companies,
+                       mapping, authorisation, Excel files); this PC only
   ping                check TallyPrime answers on host:port
   companies            list companies open in TallyPrime
   authorise ["<company>"] [-owner | -letter <file> | -email <file>]
@@ -80,6 +84,11 @@ func main() {
 		err = runServe(*root)
 	case "setup":
 		err = runSetup(*root)
+	case "ui":
+		var cfg config.Config
+		if cfg, err = config.Load(*root); err == nil {
+			err = statuspage.Serve(*root, version, cfg, c, func(s string) { fmt.Println(s) })
+		}
 	case "forget":
 		err = runForget(*root, strings.TrimSpace(flag.Arg(1)), store.Source(*source), os.Stdin)
 	case "authorise", "authorize":

@@ -104,6 +104,18 @@ func (c Config) Enabled(id string) bool {
 	return false
 }
 
+// ExportBase is the folder for Excel files: ExportDir, or Documents\Tally MCP by Guru.
+func (c Config) ExportBase() string {
+	if c.ExportDir != "" {
+		return c.ExportDir
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return "Tally MCP by Guru"
+	}
+	return filepath.Join(h, "Documents", "Tally MCP by Guru")
+}
+
 // EnabledList returns enabled module IDs, sorted.
 func (c Config) EnabledList() []string {
 	var out []string

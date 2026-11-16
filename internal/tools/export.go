@@ -15,19 +15,12 @@ import (
 // ExportDir is where Excel files go: Documents\Tally MCP by Guru\<company>. Files stay on
 // this PC with real names (privacy mode only changes what the AI is told).
 func (e *Env) exportDir(company string) (string, error) {
-	base := e.Cfg.ExportDir
-	if base == "" {
-		h, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(h, "Documents", "Tally MCP by Guru")
-	}
-	d := filepath.Join(base, safeName(company))
+	d := filepath.Join(e.Cfg.ExportBase(), SafeName(company))
 	return d, os.MkdirAll(d, 0o700)
 }
 
-func safeName(s string) string {
+// SafeName makes a company or report name safe as a Windows file name.
+func SafeName(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
 			return '-'
@@ -43,7 +36,7 @@ func (e *Env) newBook(company, title string) (*xlsx.Workbook, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	p := filepath.Join(d, safeName(fmt.Sprintf("%s %s.xlsx", title, e.Now().Format("2006-01-02 1504"))))
+	p := filepath.Join(d, SafeName(fmt.Sprintf("%s %s.xlsx", title, e.Now().Format("2006-01-02 1504"))))
 	w, err := xlsx.Create(p)
 	return w, p, err
 }
