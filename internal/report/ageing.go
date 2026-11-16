@@ -137,30 +137,37 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 				pa.OverMSME += a
 			}
 		}
-		if bs := bills[p.name]; len(bs) > 0 {
+		bs := bills[p.name]
+		var inBills int64
+		for _, b := range bs {
+			if a := b[1].(int64); a > 0 {
+				inBills += a
+			}
+		}
+		if inBills > nat {
+			// Open bills exceed the balance: receipts/payments were not set against bills in
+			// Tally, so the bills' dates are not the dues' age (author confirmed on the pilot:
+			// the balance was recent). Age by FIFO on entries instead; report the excess.
+			pa.Unadjusted = inBills - nat
+			r.Unadjusted += pa.Unadjusted
+			r.NUnadjusted++
+			bs = nil
+		}
+		if len(bs) > 0 {
 			pa.BillWise = true
 			r.NBill++
-			// The balance is made of the newest open bills; when open bills exceed the
-			// balance, the excess is receipts/payments not set against bills in Tally, taken
-			// as settling the oldest bills first.
+			// The balance is made of the newest open bills.
 			sort.Slice(bs, func(i, j int) bool { return bs[i][0].(string) > bs[j][0].(string) })
 			left := nat
-			var inBills int64
 			for _, b := range bs {
 				a := b[1].(int64)
 				if a <= 0 {
 					continue
 				}
-				inBills += a
 				if take := min(a, left); take > 0 {
 					add(b[0].(string), take)
 					left -= take
 				}
-			}
-			if inBills > nat {
-				pa.Unadjusted = inBills - nat
-				r.Unadjusted += pa.Unadjusted
-				r.NUnadjusted++
 			}
 			// Balance not covered by open bills (on-account entries): aged by FIFO like any
 			// other party, so the party total still equals the ledger.

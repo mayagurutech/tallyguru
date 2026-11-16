@@ -20,6 +20,8 @@ type tdsAgg struct {
 	total, maxOne int64
 	month         map[string]int64
 	vouchers      []string
+	direct        bool // paid from bank/cash with no party ledger credited
+	tdsInEntries  bool // a TDS payable line appears in one of these entries
 }
 
 type dupKey struct {
@@ -184,6 +186,8 @@ func (s *state) add(v voucher) {
 		a.maxOne = max(a.maxOne, -l.amount)
 		a.month[v.date[:7]] += -l.amount
 		a.vouchers = append(a.vouchers, v.guid)
+		a.direct = party == x.name
+		a.tdsInEntries = a.tdsInEntries || hasTDS
 	}
 
 	if v.party != "" && v.value > 0 {
@@ -243,7 +247,7 @@ func (s *state) finish(rs map[string]*Result) {
 		}
 		if due {
 			rs["tds_not_deducted"].Issues = append(rs["tds_not_deducted"].Issues, Issue{Party: k[0], Amount: a.total,
-				Detail: fmt.Sprintf("%s via %s; no TDS line in any entry with this party", a.tag, a.expense), Vouchers: a.vouchers})
+				Detail: tdsDetail(a), Vouchers: a.vouchers})
 		}
 	}
 
@@ -293,6 +297,18 @@ func (s *state) finish(rs map[string]*Result) {
 	rs["round_sums"].Issues = s.round
 	rs["round_sums"].Note = fmt.Sprintf("Journals and payments in exact multiples of %s, of %s or more.", rupees(Limits.RoundMultiple), rupees(Limits.RoundMin))
 	rs["sunday_entries"].Issues = s.sunday
+}
+
+// tdsDetail says what was found. Paid directly (no party ledger) stays listed: the payee and
+// the TDS should sit in the party's ledger (author, 16 Nov 2026).
+func tdsDetail(a *tdsAgg) string {
+	switch {
+	case a.direct && a.tdsInEntries:
+		return fmt.Sprintf("%s via %s; paid directly from bank/cash with no party ledger. TDS is in these entries but not against a party: check each payee", a.tag, a.expense)
+	case a.direct:
+		return fmt.Sprintf("%s via %s; paid directly from bank/cash with no party ledger and no TDS: check each payee and the limit per payee", a.tag, a.expense)
+	}
+	return fmt.Sprintf("%s via %s; no TDS line in any entry with this party", a.tag, a.expense)
 }
 
 func abs(v int64) int64 {

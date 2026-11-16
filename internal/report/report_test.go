@@ -237,12 +237,13 @@ func TestAgeingBillWiseAndMSME(t *testing.T) {
 func TestAgeingBillsExceedBalance(t *testing.T) {
 	db := books(t)
 	// Shyam owes 70,000 but Tally shows open bills of 50,000 (10-Apr) and 40,000 (1-Jan):
-	// 20,000 paid on account. The balance is the newest bills: 50,000 + 20,000 of the old one.
+	// 20,000 paid on account. Bills not set against receipts are not trusted for the age
+	// (author's rule, 16 Nov 2026): FIFO on entries, so all 70,000 dates from 10-Apr (82 days).
 	db.Exec(`INSERT INTO bills VALUES('Shyam','P-1','2026-04-10',5000000,0),('Shyam','P-0','2026-01-01',4000000,0)`)
 	asOf, _ := time.Parse(time.DateOnly, "2026-07-01")
 	r, _ := AgeParties(db.DB, "Sundry Creditors", 1, asOf)
 	p := r.Parties[0]
-	if p.Total != 70000*rs || p.By[2] != 50000*rs || p.By[4] != 20000*rs || r.Unadjusted != 20000*rs {
+	if p.Total != 70000*rs || p.BillWise || p.By[2] != 70000*rs || r.Unadjusted != 20000*rs {
 		t.Errorf("%+v / unadjusted %d", p, r.Unadjusted)
 	}
 	var sum int64

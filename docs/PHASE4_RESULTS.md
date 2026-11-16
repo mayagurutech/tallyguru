@@ -15,20 +15,33 @@ the table.
 
 | Check | Cases | Amount | Author's manual check |
 |---|---|---|---|
-| Cash payments > 10,000 a day, s. 36(4) (40A(3)) | 2 | 2,24,000 | **pending** |
-| Cash receipts ≥ 2 lakh, s. 186 (269ST) | 0 | 0 | **pending** |
-| Loans taken in cash, s. 185(1) (269SS) | 0 | 0 | **pending** |
-| Loans repaid in cash, 269T | 0 | 0 | **pending** |
+| Cash payments > 10,000 a day, s. 36(4) (40A(3)) | 2 | 2,24,000 | Q1: 26 × 8,000 "to employees for meeting" on 08-08: payee not visible in Tally; stays listed for the auditor |
+| Cash receipts ≥ 2 lakh, s. 186 (269ST) | 0 | 0 | not checked |
+| Loans taken in cash, s. 185(1) (269SS) | 0 | 0 | not checked |
+| Loans repaid in cash, 269T | 0 | 0 | not checked |
 | MSME > 45 days, s. 37 (43B(h)) | 0 | 0 | No creditor tagged MSME yet |
-| TDS not deducted, s. 35 (40(a)(ia)) | 29 | 4,40,655 | **pending** |
-| Related parties | 2 | 1,00,96,787 | **pending** |
-| Negative cash | 0 | 0 | **pending** |
-| Suspense | 0 | 0 | **pending** |
-| Possible duplicates | 19 | 90,88,237 | **pending** |
-| Round sums | 27 | 2,33,60,000 | **pending** |
-| Sunday entries | 344 | 21,00,640 | **pending** |
-| Receivables > 180 days | 1 | 8,26,544 | **pending** |
+| TDS not deducted, s. 35 (40(a)(ia)) | 4 (was 29) | 6,19,232 | Q2 Rent (paid from bank, several landlords each < 50,000/mo): no TDS due, listed as "check each payee". Q3 Professional Fees: TDS was in the entries but not against the party; flag right. Q4 JWM: foreign party paid in USD, so no 194C/GST (tool can't see this yet, see 4b). Q5 Yitong: TDS missed, right |
+| Related parties | 2 | 1,00,96,787 | Q6: more related parties exist; author to tag them in the mapping |
+| Negative cash | 0 | 0 | not checked |
+| Suspense | 0 | 0 | not checked |
+| Possible duplicates | 19 | 90,88,237 | Q7: largest pair (FD receipts 25,04,931 on 03-08) are two genuine receipts |
+| Round sums | 27 | 2,33,60,000 | not checked |
+| Sunday entries | 344 | 21,00,640 | not checked |
+| Receivables > 180 days | 0 (was 1) | 0 | Q8: Banaskantha balance is recent; old bills only look open because receipts were not set against them. Ageing now uses FIFO for such parties |
 | Edit log | not available | | open item |
+
+Author's verification, 16 Nov 2026 (8 questions, Q1–Q8 above). Fixed from the answers and
+from errors found while preparing them:
+- **TDS thresholds were compared in paise against rupees** (every limit 100× too low):
+  29 → 4 cases. Test added for amounts just under the limits.
+- **TDS party**: an expense counts for a party only when that party is credited in the entry
+  (Tally's party field put rent paid from bank on a tea stall).
+- TDS wording for expenses paid directly from bank/cash: "check each payee", and says when TDS
+  was found in the entries but not against a party.
+- Ageing: when open bills exceed the balance, bills are not used for the age (FIFO instead).
+
+For part 4b: fetch ledger country/currency so foreign parties are kept out of 194C/GST checks
+and shown under the foreign-payment TDS rules.
 
 Workbook: `Documents\Tally MCP by Guru\Advancetech Solution\Audit checks Apr 2026 to Sep 2026
 2026-11-16 1315.xlsx` (Summary, Issues with a remark column, Working with every entry behind
