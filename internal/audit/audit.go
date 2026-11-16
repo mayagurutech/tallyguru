@@ -19,8 +19,10 @@ var Limits = struct {
 	CashPayment, CashReceipt, CashLoan int64
 	RoundMultiple, RoundMin            int64
 	DuplicateDays                      int
+	DuplicateMin                       int64
 	MSMEDays, OldDebtorDays            int
 }{
+	DuplicateMin:  10000 * 100,  // below this a duplicate needs the same bill reference too
 	CashPayment:   10000 * 100,  // s. 36(4) (40A(3)): more than this in a day to one person
 	CashReceipt:   200000 * 100, // s. 186 (269ST): this or more from one person in a day
 	CashLoan:      20000 * 100,  // s. 185 (269SS) / 269T: this or more
@@ -80,9 +82,9 @@ type line struct {
 }
 
 type voucher struct {
-	guid, date, typ, base, number, party string
-	lines                                []line
-	value                                int64
+	guid, date, typ, base, number, party, reference, narration string
+	lines                                                      []line
+	value                                                      int64
 }
 
 // Run runs every check for the period. asOf is the period end (for ageing-based checks).
@@ -191,7 +193,7 @@ func loadLedgers(db *sql.DB) (map[string]*ledger, error) {
 
 // eachVoucher streams accounting vouchers of the period with their lines, in date order.
 func eachVoucher(db *sql.DB, p report.Period, fn func(voucher)) error {
-	rows, err := db.Query(`SELECT v.guid, v.date, v.type, COALESCE(vb.base, v.type), v.number, v.party, vl.ledger, vl.amount
+	rows, err := db.Query(`SELECT v.guid, v.date, v.type, COALESCE(vb.base, v.type), v.number, v.party, v.reference, v.narration, vl.ledger, vl.amount
 		FROM acct_vouchers v JOIN vlines vl ON vl.voucher_guid = v.guid LEFT JOIN vtype_base vb ON vb.name = v.type
 		WHERE v.cancelled = 0 AND substr(v.date,1,7) BETWEEN ? AND ?
 		ORDER BY v.date, v.guid, vl.seq`, p.From, p.To)
@@ -213,7 +215,7 @@ func eachVoucher(db *sql.DB, p report.Period, fn func(voucher)) error {
 	for rows.Next() {
 		var v voucher
 		var l line
-		if err := rows.Scan(&v.guid, &v.date, &v.typ, &v.base, &v.number, &v.party, &l.ledger, &l.amount); err != nil {
+		if err := rows.Scan(&v.guid, &v.date, &v.typ, &v.base, &v.number, &v.party, &v.reference, &v.narration, &l.ledger, &l.amount); err != nil {
 			return err
 		}
 		if cur == nil || cur.guid != v.guid {

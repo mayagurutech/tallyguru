@@ -80,6 +80,9 @@ func books(t *testing.T) *store.DB {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	// The two small Ram sales 7 days apart carry the same bill reference: counted as a duplicate
+	// (below 10,000 a pair needs the same bill reference). The third, 8 days later, not.
+	db.Exec(`UPDATE vouchers SET reference = 'Bill 7' WHERE type = 'Sales' AND date IN ('2026-04-05','2026-04-12')`)
 	db.RebuildSummaries()
 	return db
 }
@@ -141,7 +144,7 @@ func TestOtherChecks(t *testing.T) {
 	if c := r["sunday_entries"]; c.Count != 2 {
 		t.Errorf("sunday %+v", c.Issues)
 	}
-	if c := r["duplicates"]; c.Count != 1 || c.Issues[0].Party != "Ram" {
+	if c := r["duplicates"]; c.Count != 1 || c.Issues[0].Party != "Ram" || !strings.Contains(c.Issues[0].Detail, "bill reference") {
 		t.Errorf("duplicates %+v", c.Issues)
 	}
 	if c := r["negative_cash"]; c.Count != 1 || c.Issues[0].Party != "Cash" {

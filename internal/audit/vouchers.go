@@ -27,7 +27,7 @@ type dupKey struct {
 	value      int64
 }
 
-type dupSeen struct{ date, guid string }
+type dupSeen struct{ date, guid, text string } // text: narration or reference
 
 // state collects every per-voucher check in one pass.
 type state struct {
@@ -65,7 +65,26 @@ func addDay(m map[dayKey]*dayAgg, date, ledger, guid string, amt int64) {
 	a.vouchers = append(a.vouchers, guid)
 }
 
+// counterparty is who the voucher is with. Tally's party field holds the bank or cash
+// ledger in payments and receipts (seen on the pilot), so then the largest other ledger is used.
+func (s *state) counterparty(v voucher) string {
+	if p := s.led(v.party); v.party != "" && !p.cash && !p.bank {
+		return v.party
+	}
+	best, amt := "", int64(0)
+	for _, l := range v.lines {
+		if x := s.led(l.ledger); !x.cash && !x.bank && abs(l.amount) > amt {
+			best, amt = l.ledger, abs(l.amount)
+		}
+	}
+	if best == "" {
+		return v.party // bank-to-cash transfers: keep what Tally shows
+	}
+	return best
+}
+
 func (s *state) add(v voucher) {
+	v.party = s.counterparty(v)
 	var cashCr, cashDr, otherCr, otherDr int64
 	var creditors []string
 	hasTDS := false
@@ -165,7 +184,10 @@ func (s *state) add(v voucher) {
 
 	if v.party != "" && v.value > 0 {
 		k := dupKey{v.typ, v.party, v.value}
-		s.dups[k] = append(s.dups[k], dupSeen{v.date, v.guid})
+		// Reference (bill/invoice no.) only: narrations are often generic text repeated on
+		// many entries (seen on the pilot: ~380 false pairs).
+		text := v.reference
+		s.dups[k] = append(s.dups[k], dupSeen{v.date, v.guid, text})
 	}
 	if v.number != "" {
 		k := [2]string{v.typ, v.number}
@@ -236,11 +258,23 @@ func (s *state) finish(rs map[string]*Result) {
 		for i := 1; i < len(seen); i++ {
 			a, _ := time.Parse(time.DateOnly, seen[i-1].date)
 			b, _ := time.Parse(time.DateOnly, seen[i].date)
-			if days := int(b.Sub(a).Hours() / 24); days <= Limits.DuplicateDays {
-				rs["duplicates"].Issues = append(rs["duplicates"].Issues, Issue{Date: ddmmyyyy(seen[i].date), Party: k.party, Amount: k.value,
-					Detail:   fmt.Sprintf("same type (%s), party and amount %d day(s) after %s", k.typ, days, ddmmyyyy(seen[i-1].date)),
-					Vouchers: []string{seen[i-1].guid, seen[i].guid}})
+			days := int(b.Sub(a).Hours() / 24)
+			if days > Limits.DuplicateDays {
+				continue
 			}
+			// Small repeating amounts (staff expenses, fuel) are normal: below the minimum a
+			// pair counts only when the narration or reference is also the same.
+			same := seen[i].text != "" && seen[i].text == seen[i-1].text
+			if k.value < Limits.DuplicateMin && !same {
+				continue
+			}
+			why := "same type (%s), party and amount %d day(s) after %s"
+			if same {
+				why = "same type (%s), party, amount and bill reference %d day(s) after %s"
+			}
+			rs["duplicates"].Issues = append(rs["duplicates"].Issues, Issue{Date: ddmmyyyy(seen[i].date), Party: k.party, Amount: k.value,
+				Detail:   fmt.Sprintf(why, k.typ, days, ddmmyyyy(seen[i-1].date)),
+				Vouchers: []string{seen[i-1].guid, seen[i].guid}})
 		}
 	}
 	for k, gs := range s.numbers {
@@ -249,7 +283,8 @@ func (s *state) finish(rs map[string]*Result) {
 				Detail: fmt.Sprintf("voucher number %q used %d times in %s", k[1], len(gs), k[0]), Vouchers: gs})
 		}
 	}
-	rs["duplicates"].Note = fmt.Sprintf("Same type, party and amount within %d days, or a voucher number used twice. Recurring entries (rent, salary) will show; judge each.", Limits.DuplicateDays)
+	rs["duplicates"].Note = fmt.Sprintf("Same type, party and amount within %d days, where the amount is %s or more or the bill reference is also the same; or a voucher number used twice. Recurring entries will show; judge each.",
+		Limits.DuplicateDays, rupees(Limits.DuplicateMin))
 	rs["round_sums"].Issues = s.round
 	rs["round_sums"].Note = fmt.Sprintf("Journals and payments in exact multiples of %s, of %s or more.", rupees(Limits.RoundMultiple), rupees(Limits.RoundMin))
 	rs["sunday_entries"].Issues = s.sunday
