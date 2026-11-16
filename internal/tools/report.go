@@ -14,11 +14,11 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: pl (profit & loss), bs (balance sheet). " +
+		Description: "Financial reports. name: pl (profit & loss), bs (balance sheet), ageing (kind receivable/payable; as on today). " +
 			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
 			"layout: tally (default) or schedule3. group: list ledgers of one group.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"name":{"type":"string","enum":["pl","bs"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
+			`,"name":{"type":"string","enum":["pl","bs","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
 			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"top":{"type":"integer"}},"required":["name"]}`),
 		Handler: e.runReport}}
 	for i := range ts {
@@ -33,6 +33,9 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 		return "", err
 	}
 	defer db.Close()
+	if str(a, "name") == "ageing" {
+		return e.ageing(db, a)
+	}
 	var first, last string
 	db.QueryRow(`SELECT COALESCE(MIN(month),''), COALESCE(MAX(month),'') FROM month_ledger`).Scan(&first, &last)
 	p, err := report.ParsePeriod(str(a, "fy"), str(a, "from"), str(a, "to"), first, last)
@@ -58,7 +61,7 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 		case name == "bs":
 			e.tallyBS(&b, bk)
 		default:
-			return "", fmt.Errorf("unknown report %q: use pl or bs", name)
+			return "", fmt.Errorf("unknown report %q: use pl, bs or ageing", name)
 		}
 	}
 	for _, w := range bk.Warnings() {

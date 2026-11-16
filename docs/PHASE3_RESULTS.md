@@ -19,3 +19,23 @@ created whenever a company is opened).
 
 Known limit: Tally gives only the current closing stock. A period ending before the latest month
 leaves out closing stock and says so (never guessed). Advancetech has no stock.
+
+## Step 3: Ageing (16 Nov 2026)
+
+`run_report name=ageing kind=receivable|payable`, as on today. Parties Tally tracks bill-wise use
+Tally's open bills (newest bills make up the balance); all others use FIFO on ledger entries.
+
+| Check | Result |
+|---|---|
+| Party totals = ledger balances | Yes: receivables 9,18,841.39 (14 parties), payables 19,50,754.98 (8 parties) |
+| Advances shown separately | Receivables 7,041.80 (4 parties); payables 45,99,106.10 (15 parties) |
+| Bills not adjusted in Tally | 2,92,11,351.31 on one customer (open bills far exceed its balance); reported, not aged |
+| MSME > 45 days | None tagged MSME in mapping, so none flagged (tag MSME creditors to use it) |
+| Answer time | ~0.5–0.9 s including server start |
+| vs Tally's ageing screen | Not possible: Tally ages only bill-wise parties (1 of 22 here) |
+| Totals vs trial balance (matched with Tally) | Match: debtors 9,18,841.39 Dr / 7,041.80 Cr; creditors 19,50,754.98 Cr / 45,99,106.10 Dr |
+| Age split | Not checked against Tally; FIFO logic covered by unit tests. Spot-check a party's ledger if wanted |
+| Unit tests | 3 ageing tests (FIFO + advances, bill-wise + MSME 45 days, bills exceeding balance) |
+
+Fixed during the run: bills beyond the balance were pushed into 0-30 days as a negative amount
+(nonsense percentages). Now the newest bills make up the balance and the excess is reported.

@@ -184,3 +184,66 @@ func TestGroupLedgers(t *testing.T) {
 		t.Errorf("%+v", ls)
 	}
 }
+
+func TestAgeingFIFOAndAdvances(t *testing.T) {
+	db := books(t)
+	asOf, _ := time.Parse(time.DateOnly, "2026-07-01")
+	r, err := AgeParties(db.DB, "Sundry Debtors", -1, asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ram: 1,00,000 billed 5-Apr, 87 days -> 61-90. Gita: credit balance -> advance.
+	if r.Total != 100000*rs || r.By[2] != 100000*rs || r.NFIFO != 1 {
+		t.Errorf("debtors %+v", r)
+	}
+	if r.Advances != 3000*rs || r.NAdv != 1 {
+		t.Errorf("advances %d/%d", r.Advances, r.NAdv)
+	}
+}
+
+func TestAgeingBillWiseAndMSME(t *testing.T) {
+	db := books(t)
+	db.Exec(`INSERT INTO ledger_map VALUES('6','flag','creditor msme','auto','','rule','')`)
+	// Shyam: Tally bill of 50,000 dated 10-Apr; the other 20,000 is on account (FIFO).
+	db.Exec(`INSERT INTO bills VALUES('Shyam','P-1','2026-04-10',5000000,0)`)
+	asOf, _ := time.Parse(time.DateOnly, "2026-05-01")
+	r, err := AgeParties(db.DB, "Sundry Creditors", 1, asOf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Parties[0]
+	if !p.BillWise || p.Total != 70000*rs || p.By[0] != 70000*rs {
+		t.Errorf("party %+v", p)
+	}
+	if r.NMSMEOver != 0 {
+		t.Errorf("21 days is within 45: %+v", r)
+	}
+	asOf, _ = time.Parse(time.DateOnly, "2026-06-15") // 66 days
+	r, _ = AgeParties(db.DB, "Sundry Creditors", 1, asOf)
+	if r.MSMEOver != 70000*rs || r.NMSMEOver != 1 || r.By[2] != 70000*rs {
+		t.Errorf("MSME over 45: %+v", r)
+	}
+}
+
+func TestAgeingBillsExceedBalance(t *testing.T) {
+	db := books(t)
+	// Shyam owes 70,000 but Tally shows open bills of 50,000 (10-Apr) and 40,000 (1-Jan):
+	// 20,000 paid on account. The balance is the newest bills: 50,000 + 20,000 of the old one.
+	db.Exec(`INSERT INTO bills VALUES('Shyam','P-1','2026-04-10',5000000,0),('Shyam','P-0','2026-01-01',4000000,0)`)
+	asOf, _ := time.Parse(time.DateOnly, "2026-05-01")
+	r, _ := AgeParties(db.DB, "Sundry Creditors", 1, asOf)
+	p := r.Parties[0]
+	if p.Total != 70000*rs || p.By[0] != 50000*rs || p.By[3] != 20000*rs || r.Unadjusted != 20000*rs {
+		t.Errorf("%+v / unadjusted %d", p, r.Unadjusted)
+	}
+	var sum int64
+	for _, v := range p.By {
+		if v < 0 {
+			t.Errorf("negative bucket %v", p.By)
+		}
+		sum += v
+	}
+	if sum != p.Total {
+		t.Errorf("buckets %d != total %d", sum, p.Total)
+	}
+}
