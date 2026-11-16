@@ -84,6 +84,7 @@ func kw(words ...string) *regexp.Regexp {
 
 // First match wins, so more specific rules come first.
 var tdsRules = []rule{
+	{kw("interest on tds", "interest on gst", "interest on late", "interest on income tax", "interest on tax", "intrest on tds", "intrest on gst", "late payment interest"), "none", High, "interest on late tax payment: no TDS"},
 	{kw("interest on capital", "intrest on capital", "partner", "bank interest", "bank intrest", "interest to bank", "od interest", "cc interest"), "none", High, "interest to partners or banks: no TDS"},
 	{kw("employees share", "employers share", "employee share", "employer share", "pf", "esi", "esic", "provident", "late fee", "gratuity", "medical", "food", "refreshment", "da)", "allowance", "scrap", "security deposit", "deposite", "mouse", "wheels"), "none", Medium, "no TDS normally (statutory, staff or goods)"},
 	{kw("salary", "salaries", "bonus", "stipend", "director remuneration", "remuneration"), "192 salary", High, "salary"},
@@ -271,7 +272,11 @@ func Suggest(l Ledger) []Suggestion {
 		}
 		add(GST, s)
 	}
-	if l.under("Duties & Taxes") {
+	switch {
+	case l.under("Duties & Taxes"):
+		out = append(out, taxTag(l.Name))
+	case l.under("Current Liabilities") && (reTDS.MatchString(l.Name+" ") || reTCS.MatchString(l.Name+" ")):
+		// TDS/TCS payable kept under Provisions or Current Liabilities (seen on a pilot).
 		out = append(out, taxTag(l.Name))
 	}
 	return out

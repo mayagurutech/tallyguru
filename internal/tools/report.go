@@ -14,11 +14,11 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: pl (profit & loss), bs (balance sheet), ratios, cashflow, ageing (kind receivable/payable; as on today). " +
+		Description: "Financial reports. name: pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today). " +
 			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
 			"layout: tally (default) or schedule3. group: list ledgers of one group.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"name":{"type":"string","enum":["pl","bs","ratios","cashflow","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
+			`,"name":{"type":"string","enum":["pl","bs","ratios","cashflow","gst","tds","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
 			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"top":{"type":"integer"}},"required":["name"]}`),
 		Handler: e.runReport}}
 	for i := range ts {
@@ -60,6 +60,14 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 			e.s3BS(&b, bk)
 		case name == "bs":
 			e.tallyBS(&b, bk)
+		case name == "gst":
+			if err := e.gst(&b, db, p); err != nil {
+				return "", err
+			}
+		case name == "tds":
+			if err := e.tds(&b, db, p); err != nil {
+				return "", err
+			}
 		case name == "ratios":
 			e.ratios(&b, bk)
 		case name == "cashflow":
@@ -69,7 +77,7 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 			}
 			e.cashFlow(&b, bk, st)
 		default:
-			return "", fmt.Errorf("unknown report %q: use pl, bs, ratios, cashflow or ageing", name)
+			return "", fmt.Errorf("unknown report %q: use pl, bs, ratios, cashflow, gst, tds or ageing", name)
 		}
 	}
 	for _, w := range bk.Warnings() {

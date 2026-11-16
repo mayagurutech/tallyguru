@@ -140,3 +140,22 @@ func TestTDSThresholds(t *testing.T) {
 		}
 	}
 }
+
+// Found on the pilot (16 Nov 2026).
+func TestPilotTaxCases(t *testing.T) {
+	prov := []string{"Provisions", "Current Liabilities"}
+	if s := get(Ledger{Name: "TDS Payble", Groups: prov}, Tax); s.Tag != "tds payable" {
+		t.Errorf("TDS under Provisions: %+v", s)
+	}
+	if s := get(Ledger{Name: "TDS Receivable", Groups: []string{"Current Assets"}}, Tax); s.Tag != "" {
+		t.Errorf("TDS receivable is an asset, not a tax payable: %+v", s)
+	}
+	if s := get(Ledger{Name: "Interest on TDS", Groups: exp}, TDS); s.Tag != "none" {
+		t.Errorf("interest on late TDS: %+v", s)
+	}
+	// Name says output: usage in one purchase entry must not flip it to input.
+	s := get(Ledger{Name: "CGST Output", Groups: []string{"Duties & Taxes", "Current Liabilities"}}, Tax)
+	if d := Decide(s, &Evidence{Entries: 1, WithCost: 1}); d.Tag != "cgst output" {
+		t.Errorf("CGST Output decided %+v", d)
+	}
+}

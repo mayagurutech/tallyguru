@@ -49,6 +49,12 @@ func Decide(s Suggestion, e *Evidence) Decision {
 			return Decision{s.Tag, s.Reason, false}
 		}
 		kind := strings.Fields(s.Tag)[0]
+		if s.Conf == High {
+			// The name says input or output: keep it. Usage over several years can mislead
+			// (a pilot's "CGST Output" was used once in a purchase). Reports split mixed
+			// ledgers per voucher anyway.
+			return Decision{s.Tag, fmt.Sprintf("%s; used in %d sales and %d purchase/expense entries", s.Reason, e.WithSales, e.WithCost), false}
+		}
 		switch {
 		case e.WithSales > e.WithCost:
 			return Decision{kind + " output", fmt.Sprintf("used in %d sales entries", e.WithSales), false}

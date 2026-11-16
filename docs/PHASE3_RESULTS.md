@@ -54,3 +54,23 @@ Fixed during the run: bills beyond the balance were pushed into 0-30 days as a n
 Fixed during the build: when closing stock is unknown (a period ending before the latest month),
 profit to date took off opening stock while the balance sheet kept the stock, so past balance
 sheets did not balance. Now stock moves neither. Caught by the cash flow's self-check.
+
+## Step 5: GST and TDS summaries from the books (16 Nov 2026)
+
+`run_report name=gst` and `name=tds`, Apr–Sep 2026.
+
+| Check | Result |
+|---|---|
+| GST output / input / net | 91,98,837.98 / 18,88,335.50 / 73,10,502.48 (output ~18–19 lakh a month from May) |
+| TDS deducted / deposited | 8,49,083 / 24,77,673; each month's deposit = previous month's deduction; payable at end 4,39,658 |
+| Answer time | under 1 s including server start |
+| vs GSTR-3B / 26Q | Phase 4 (portal reco); figures here are books only |
+
+Found on the pilot and fixed:
+- One GST ledger ("Igst @ 18%") carries both output (92 lakh this year) and input; the tag said
+  input from three years of use. The GST summary now decides output/input per voucher (sale or
+  purchase side); the tag only marks GST ledgers.
+- Mapping (Phase 2 rules): a tax ledger whose name says input/output keeps that tag ("CGST Output"
+  had been tagged input after one purchase entry); TDS/TCS payable under Provisions or Current
+  Liabilities now gets a tax tag ("TDS Payble" was missed); interest on late TDS/GST/tax is
+  "no TDS" (was 194A). Tax ledgers mapped: 36 → 38.
