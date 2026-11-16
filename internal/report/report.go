@@ -148,13 +148,17 @@ func Load(db *sql.DB, company string, p Period) (*Books, error) {
 		anc[n] = append(anc[n], a)
 	}
 	rows.Close()
-	rows, err = db.Query(`SELECT l.name, l.parent, COALESCE(gp.primary_group,''), COALESCE(g.is_revenue,0), COALESCE(g.affects_gp,0),
-		l.opening, l.closing,
-		COALESCE((SELECT SUM(cr-dr) FROM month_ledger m WHERE m.ledger=l.name AND m.month < ?1),0),
-		COALESCE((SELECT SUM(cr-dr) FROM month_ledger m WHERE m.ledger=l.name AND m.month BETWEEN ?1 AND ?2),0),
-		EXISTS(SELECT 1 FROM ledger_map lm WHERE lm.guid=l.guid AND lm.family='flag' AND lm.tag='salary'),
-		EXISTS(SELECT 1 FROM ledger_map lm WHERE lm.guid=l.guid AND lm.family='flag' AND lm.tag='creditor msme')
-		FROM ledgers l LEFT JOIN groups g ON g.name=l.parent LEFT JOIN group_primary gp ON gp.name=l.parent`, p.From, p.To)
+	// One pass over month_ledger (its key starts with the month, so a per-ledger lookup
+	// would scan it once per ledger: 0.7 s on the pilot).
+	rows, err = db.Query(`WITH mv AS (SELECT ledger,
+		  SUM(CASE WHEN month < ?1 THEN cr-dr ELSE 0 END) b,
+		  SUM(CASE WHEN month BETWEEN ?1 AND ?2 THEN cr-dr ELSE 0 END) i
+		  FROM month_ledger WHERE month <= ?2 GROUP BY ledger),
+		fl AS (SELECT guid, MAX(tag='salary') sal, MAX(tag='creditor msme') msme FROM ledger_map WHERE family='flag' GROUP BY guid)
+		SELECT l.name, l.parent, COALESCE(gp.primary_group,''), COALESCE(g.is_revenue,0), COALESCE(g.affects_gp,0),
+		l.opening, l.closing, COALESCE(mv.b,0), COALESCE(mv.i,0), COALESCE(fl.sal,0), COALESCE(fl.msme,0)
+		FROM ledgers l LEFT JOIN groups g ON g.name=l.parent LEFT JOIN group_primary gp ON gp.name=l.parent
+		LEFT JOIN mv ON mv.ledger=l.name LEFT JOIN fl ON fl.guid=l.guid`, p.From, p.To)
 	if err != nil {
 		return nil, err
 	}

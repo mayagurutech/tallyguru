@@ -303,3 +303,29 @@ func TestPastBalanceSheetBalances(t *testing.T) {
 		}
 	}
 }
+
+func TestMIS(t *testing.T) {
+	now, _ := time.Parse(time.DateOnly, "2026-07-01")
+	m, err := BuildMIS(books(t).DB, "TEST MCP", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Sales != 100000*rs || m.Profit != 35000*rs || m.Expenses != 65000*rs {
+		t.Errorf("sales %d profit %d expenses %d", m.Sales, m.Profit, m.Expenses)
+	}
+	if m.Cash != 78000*rs || m.CashStart != 60000*rs || m.Borrowings != 20000*rs {
+		t.Errorf("cash %d start %d loans %d", m.Cash, m.CashStart, m.Borrowings)
+	}
+	if m.Receivable != 100000*rs || m.Payable != 70000*rs || m.LastMonth != "2026-06" || m.PrevMonth != "2026-05" {
+		t.Errorf("%+v", m)
+	}
+	if m.ProfitPrev != -5000*rs {
+		t.Errorf("May profit %d", m.ProfitPrev)
+	}
+	if len(m.TopDebtors) != 1 || m.TopDebtors[0].Label != "Ram" {
+		t.Errorf("top debtors %+v", m.TopDebtors)
+	}
+	if len(m.Alerts) != 0 {
+		t.Errorf("alerts %v", m.Alerts)
+	}
+}

@@ -14,11 +14,11 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today). " +
+		Description: "Financial reports. name: mis (owner's one-page summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today). " +
 			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
 			"layout: tally (default) or schedule3. group: list ledgers of one group.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"name":{"type":"string","enum":["pl","bs","ratios","cashflow","gst","tds","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
+			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
 			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"top":{"type":"integer"}},"required":["name"]}`),
 		Handler: e.runReport}}
 	for i := range ts {
@@ -33,8 +33,11 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 		return "", err
 	}
 	defer db.Close()
-	if str(a, "name") == "ageing" {
+	switch str(a, "name") {
+	case "ageing":
 		return e.ageing(db, a)
+	case "mis":
+		return e.mis(db)
 	}
 	var first, last string
 	db.QueryRow(`SELECT COALESCE(MIN(month),''), COALESCE(MAX(month),'') FROM month_ledger`).Scan(&first, &last)

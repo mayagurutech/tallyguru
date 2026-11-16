@@ -65,10 +65,13 @@ func AgeParties(db *sql.DB, group string, sign int64, asOf time.Time) (*Ageing, 
 		msme         bool
 	}
 	var ps []party
-	rows, err := db.Query(`SELECT l.name, l.parent, l.opening + COALESCE((SELECT SUM(vl.amount) FROM vlines vl
-		JOIN acct_vouchers v ON v.guid = vl.voucher_guid WHERE vl.ledger = l.name), 0),
-		EXISTS(SELECT 1 FROM ledger_map m WHERE m.guid = l.guid AND m.family = 'flag' AND m.tag = 'creditor msme')
-		FROM ledgers l WHERE l.parent = ?1 OR l.parent IN (SELECT name FROM group_anc WHERE ancestor = ?1)`, group)
+	// Balances from month_ledger (built from the same accounting vouchers), in one pass.
+	rows, err := db.Query(`WITH pl AS (SELECT name, guid, parent, opening FROM ledgers
+		  WHERE parent = ?1 OR parent IN (SELECT name FROM group_anc WHERE ancestor = ?1)),
+		mv AS (SELECT ledger, SUM(cr-dr) t FROM month_ledger WHERE ledger IN (SELECT name FROM pl) GROUP BY ledger)
+		SELECT pl.name, pl.parent, pl.opening + COALESCE(mv.t, 0),
+		EXISTS(SELECT 1 FROM ledger_map m WHERE m.guid = pl.guid AND m.family = 'flag' AND m.tag = 'creditor msme')
+		FROM pl LEFT JOIN mv ON mv.ledger = pl.name`, group)
 	if err != nil {
 		return nil, err
 	}

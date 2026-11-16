@@ -74,3 +74,20 @@ Found on the pilot and fixed:
   had been tagged input after one purchase entry); TDS/TCS payable under Provisions or Current
   Liabilities now gets a tax tag ("TDS Payble" was missed); interest on late TDS/GST/tax is
   "no TDS" (was 194A). Tax ledgers mapped: 36 → 38.
+
+## Step 6: Owner MIS (16 Nov 2026)
+
+`run_report name=mis`: one page, year to date, latest month vs previous, cash, receivables,
+payables, loans, GST and TDS payable, top 3 customers and suppliers, and alerts (facts only).
+Labels in English or Hindi (Hindi draft) from the language setting.
+
+| Check | Result |
+|---|---|
+| Answer size | ~1,030 characters, about 300 tokens (target < 500) |
+| Answer time (in process) | 109 ms (was 1.9 s before the speed fixes below) |
+| Figures | Same as the P&L, BS, ageing, GST and TDS reports |
+| Alerts on the pilot | 90% of receivables over 180 days; 2.92 crore of receipts not set against bills |
+
+Speed fixes (figures unchanged, checked on the pilot): month totals read in one pass instead of
+once per ledger (load 721 → 48 ms); ageing balances from month totals (955 → 87 ms); GST
+classifies each ledger once and reads only vouchers in the period (511 → 248 ms).

@@ -28,13 +28,18 @@ func GSTSummary(db *sql.DB, p Period) (ms []GSTMonth, tagged int, err error) {
 		inc AS (SELECT name FROM group_anc WHERE ancestor IN ('Sales Accounts','Direct Incomes','Indirect Incomes')),
 		cost AS (SELECT g.name FROM groups g WHERE g.is_revenue=1 AND g.name NOT IN (SELECT name FROM inc)
 		         UNION SELECT name FROM group_anc WHERE ancestor='Fixed Assets'),
-		side AS (SELECT vl.voucher_guid g,
-		           MAX(CASE WHEN l.parent IN (SELECT name FROM inc) THEN 2 WHEN l.parent IN (SELECT name FROM cost) THEN 1 ELSE 0 END) s
-		         FROM vlines vl JOIN ledgers l ON l.name=vl.ledger GROUP BY vl.voucher_guid)
+		-- Each ledger classified once: 2 income, 1 cost/asset, 0 other.
+		lk AS (SELECT l.name, CASE WHEN l.parent IN (SELECT name FROM inc) THEN 2
+		                           WHEN l.parent IN (SELECT name FROM cost) THEN 1 ELSE 0 END k FROM ledgers l),
+		-- Only vouchers in the period that touch a GST ledger.
+		gv AS (SELECT DISTINCT vl.voucher_guid g FROM vlines vl JOIN tl ON tl.name=vl.ledger
+		       JOIN vouchers v ON v.guid=vl.voucher_guid WHERE substr(v.date,1,7) BETWEEN ?1 AND ?2),
+		side AS (SELECT vl.voucher_guid g, MAX(lk.k) s FROM vlines vl JOIN lk ON lk.name=vl.ledger
+		         WHERE vl.voucher_guid IN (SELECT g FROM gv) GROUP BY vl.voucher_guid)
 		SELECT substr(v.date,1,7), tl.tag, side.s, SUM(vl.amount)
 		FROM vlines vl JOIN acct_vouchers v ON v.guid=vl.voucher_guid JOIN tl ON tl.name=vl.ledger
 		JOIN side ON side.g=vl.voucher_guid
-		WHERE v.cancelled=0 AND substr(v.date,1,7) BETWEEN ? AND ?
+		WHERE v.cancelled=0 AND substr(v.date,1,7) BETWEEN ?1 AND ?2
 		GROUP BY 1, 2, 3 ORDER BY 1`, p.From, p.To)
 	if err != nil {
 		return nil, tagged, err
