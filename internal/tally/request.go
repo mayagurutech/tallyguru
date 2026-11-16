@@ -63,14 +63,18 @@ func (c CollectionRequest) Build() string {
 // CompanyListRequest lists companies open in Tally.
 func CompanyListRequest() CollectionRequest {
 	return CollectionRequest{ID: "GuruCompanies", Type: "Company",
-		Fetch: []string{"Name", "GUID", "StartingFrom", "BooksFrom", "GSTRegistrationNumber", "AlterID", "AltVchId", "AltMstId"}}
+		Fetch: []string{"Name", "GUID", "StartingFrom", "BooksFrom", "GSTRegistrationNumber", "StateName", "AlterID", "AltVchId", "AltMstId"}}
 }
 
 // LedgerRequest lists all ledgers. The period [from,to] must cover the whole synced range:
 // ClosingBalance is computed by Tally for that period (without it, for the current period only).
 func LedgerRequest(company string, from, to time.Time) CollectionRequest {
 	return CollectionRequest{ID: "GuruLedgers", Type: "Ledger", Company: company, From: from, To: to,
-		Fetch: []string{"Name", "GUID", "Parent", "OpeningBalance", "ClosingBalance", "AlterID", "MasterID"}}
+		Fetch: []string{"Name", "GUID", "Parent", "OpeningBalance", "ClosingBalance", "AlterID", "MasterID",
+			// Party details for GST/TDS checks (Phase 4b). Current TallyPrime keeps GSTIN, state and
+			// the transporter flag in the dated registration list; PartyGSTIN and LedStateName are
+			// the older fields, used as a fallback. No PAN: rarely kept in Tally (pilot: 2 of 451).
+			"LedGSTRegDetails", "PartyGSTIN", "LedStateName", "CountryOfResidence", "CurrencyName"}}
 }
 
 // VoucherIDsRequest lists only GUID + AlterID for a period: a light request used to

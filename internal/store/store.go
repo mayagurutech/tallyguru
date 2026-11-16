@@ -73,6 +73,9 @@ CREATE INDEX IF NOT EXISTS ix_v_party ON vouchers(party);
 CREATE INDEX IF NOT EXISTS ix_v_alter ON vouchers(alter_id);
 CREATE INDEX IF NOT EXISTS ix_l_ledger ON vlines(ledger);
 CREATE TABLE IF NOT EXISTS party_codes (name TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE);
+-- GST and residence details per ledger (latest registration in Tally); only ledgers that have any.
+CREATE TABLE IF NOT EXISTS ledger_party (name TEXT PRIMARY KEY, gstin TEXT NOT NULL, state TEXT NOT NULL,
+  reg_type TEXT NOT NULL, country TEXT NOT NULL, currency TEXT NOT NULL, transporter INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_log (
   id INTEGER PRIMARY KEY, started TEXT NOT NULL, finished TEXT, kind TEXT NOT NULL,
   chunks INTEGER, vouchers INTEGER, ledgers INTEGER, peak_rss_mb REAL, status TEXT, message TEXT);
@@ -203,14 +206,27 @@ func (s *DB) ReplaceLedgers(ls []tally.Ledger) error {
 	if _, err := tx.Exec(`DELETE FROM ledgers`); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM ledger_party`); err != nil {
+		return err
+	}
 	st, err := tx.Prepare(`INSERT INTO ledgers VALUES(?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	pt, err := tx.Prepare(`INSERT OR REPLACE INTO ledger_party VALUES(?,?,?,?,?,?,?)`)
+	if err != nil {
+		return err
+	}
+	defer pt.Close()
 	for _, l := range ls {
 		if _, err := st.Exec(l.GUID, l.Name, l.Parent, int64(l.Opening), int64(l.Closing), l.AlterID, l.MasterID); err != nil {
 			return fmt.Errorf("ledger %q: %w", l.Name, err)
+		}
+		if p := l.Party; p != (tally.PartyInfo{}) {
+			if _, err := pt.Exec(l.Name, strings.ToUpper(p.GSTIN), p.State, p.RegType, p.Country, p.Currency, b2i(p.Transporter)); err != nil {
+				return fmt.Errorf("ledger %q: %w", l.Name, err)
+			}
 		}
 	}
 	return tx.Commit()

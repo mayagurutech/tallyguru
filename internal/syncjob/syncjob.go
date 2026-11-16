@@ -101,6 +101,9 @@ func Run(ctx context.Context, c *tally.Client, j Job) (Result, error) {
 	if err := sync.SetBooksFrom(db, co.BooksFrom); err != nil {
 		return res, err
 	}
+	if co.State != "" {
+		db.SetMeta("company_state", co.State) // IGST vs CGST+SGST check
+	}
 	say(fmt.Sprintf("Syncing %q (%s) into %s", co.Name, j.Source, db.Path))
 	e := &sync.Engine{C: c, DB: db}
 	o := sync.Options{Weekly: j.Weekly, Progress: func(s string) { say("  " + s) }}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mayagurutech/tallyguru/internal/gst"
 	"github.com/mayagurutech/tallyguru/internal/report"
 	"github.com/mayagurutech/tallyguru/internal/sections"
 )
@@ -17,20 +18,22 @@ import (
 // Limits used by the checks, in paise. One table so they are easy to review and change.
 var Limits = struct {
 	CashPayment, CashReceipt, CashLoan int64
+	CashTransporter                    int64
 	RoundMultiple, RoundMin            int64
 	DuplicateDays                      int
 	DuplicateMin                       int64
 	MSMEDays, OldDebtorDays            int
 }{
-	DuplicateMin:  10000 * 100,  // below this a duplicate needs the same bill reference too
-	CashPayment:   10000 * 100,  // s. 36(4) (40A(3)): more than this in a day to one person
-	CashReceipt:   200000 * 100, // s. 186 (269ST): this or more from one person in a day
-	CashLoan:      20000 * 100,  // s. 185 (269SS) / 269T: this or more
-	RoundMultiple: 10000 * 100,  // round sums: exact multiples of this...
-	RoundMin:      50000 * 100,  // ...of at least this
-	DuplicateDays: 7,
-	MSMEDays:      report.MSMEDays,
-	OldDebtorDays: 180,
+	DuplicateMin:    10000 * 100,  // below this a duplicate needs the same bill reference too
+	CashPayment:     10000 * 100,  // s. 36(4) (40A(3)): more than this in a day to one person
+	CashTransporter: 35000 * 100,  // s. 36(6) (40A(3) proviso): goods carriage operators
+	CashReceipt:     200000 * 100, // s. 186 (269ST): this or more from one person in a day
+	CashLoan:        20000 * 100,  // s. 185 (269SS) / 269T: this or more
+	RoundMultiple:   10000 * 100,  // round sums: exact multiples of this...
+	RoundMin:        50000 * 100,  // ...of at least this
+	DuplicateDays:   7,
+	MSMEDays:        report.MSMEDays,
+	OldDebtorDays:   180,
 }
 
 // Issue is one finding. Vouchers lists every voucher behind it (the "Working").
@@ -64,6 +67,9 @@ var Checks = []struct{ ID, Title, Key string }{
 	{"round_sums", "Round-sum journals and payments", ""},
 	{"sunday_entries", "Entries dated on Sundays", ""},
 	{"old_debtors", "Receivables over 180 days and advances to suppliers", ""},
+	{"invalid_gstin", "Party GSTINs that fail the format, state code or check digit", ""},
+	{"igst_vs_state", "IGST on same-state parties, or CGST+SGST on other-state parties", ""},
+	{"foreign_parties", "Entries with foreign parties (kept out of 194C and GST checks)", "195"},
 	{"edit_log", "Edit log (changes to entries)", ""},
 }
 
@@ -74,6 +80,17 @@ type ledger struct {
 	tdsTag                               string // TDS section tag, "" or "none" when not applicable
 	tdsPayable, related, suspense        bool
 	opening                              int64
+	taxTag                               string // e.g. "igst output"
+	gstin, state, country                string
+	transporter, foreign                 bool
+}
+
+// partyState is the party's state: from a valid GSTIN first, else the ledger's state.
+func (l *ledger) partyState() string {
+	if l.gstin != "" && gst.Problem(l.gstin) == "" {
+		return gst.StateOf(l.gstin)
+	}
+	return l.state
 }
 
 type line struct {
@@ -103,6 +120,8 @@ func Run(db *sql.DB, p report.Period) ([]Result, error) {
 		rs[c.ID] = r
 	}
 	st := newState(ls)
+	db.QueryRow(`SELECT value FROM meta WHERE key='company_state'`).Scan(&st.companyState)
+	invalidGSTIN(ls, rs["invalid_gstin"])
 	if err := eachVoucher(db, p, func(v voucher) { st.add(v) }); err != nil {
 		return nil, err
 	}
@@ -163,7 +182,9 @@ func loadLedgers(db *sql.DB) (map[string]*ledger, error) {
 		tags[g][f] = t
 	}
 	rows.Close()
-	rows, err = db.Query(`SELECT l.guid, l.name, l.parent, l.opening, COALESCE(g.is_revenue,0) FROM ledgers l LEFT JOIN groups g ON g.name=l.parent`)
+	rows, err = db.Query(`SELECT l.guid, l.name, l.parent, l.opening, COALESCE(g.is_revenue,0),
+		COALESCE(p.gstin,''), COALESCE(p.state,''), COALESCE(p.country,''), COALESCE(p.currency,''), COALESCE(p.transporter,0)
+		FROM ledgers l LEFT JOIN groups g ON g.name=l.parent LEFT JOIN ledger_party p ON p.name=l.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -172,8 +193,13 @@ func loadLedgers(db *sql.DB) (map[string]*ledger, error) {
 	for rows.Next() {
 		var guid string
 		x := &ledger{}
-		rows.Scan(&guid, &x.name, &x.parent, &x.opening, &x.rev)
+		var currency string
+		rows.Scan(&guid, &x.name, &x.parent, &x.opening, &x.rev, &x.gstin, &x.state, &x.country, &currency, &x.transporter)
+		// Foreign: residence outside India (pilot Q4: a party paid in USD). Currency alone is
+		// not used: Tally fills the company's own currency for most ledgers.
+		x.foreign = x.country != "" && !gst.SameState(x.country, "India")
 		a, t := anc[x.parent], tags[guid]
+		x.taxTag = t["tax"]
 		x.cash = a["Cash-in-Hand"] || t["flag"] == "cash"
 		x.bank = a["Bank Accounts"] || a["Bank OD A/c"] || t["flag"] == "bank"
 		x.loan = !x.bank && (a["Loans (Liability)"] || t["flag"] == "loan taken")

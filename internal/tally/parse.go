@@ -77,6 +77,7 @@ func yes(s string) bool { return strings.EqualFold(strings.TrimSpace(s), "Yes") 
 // Company is one company open in Tally.
 type Company struct {
 	Name, GUID, GSTIN string
+	State             string // the company's state (IGST vs CGST+SGST)
 	BooksFrom         time.Time
 	AlterID           int64
 	// Company-wide change counters: they rise whenever any voucher / master changes.
@@ -103,6 +104,13 @@ type Ledger struct {
 	Name, GUID, Parent string
 	Opening, Closing   Paise
 	AlterID, MasterID  int64
+	Party              PartyInfo
+}
+
+// PartyInfo is a ledger's GST and residence details (latest registration entry).
+type PartyInfo struct {
+	GSTIN, State, RegType, Country, Currency string
+	Transporter                              bool
 }
 
 // each streams every top-level element named tag and decodes it into a fresh T,
@@ -152,6 +160,7 @@ type xCompany struct {
 	GUID      string `xml:"GUID"`
 	BooksFrom string `xml:"BOOKSFROM"`
 	GSTIN     string `xml:"GSTREGISTRATIONNUMBER"`
+	State     string `xml:"STATENAME"`
 	AlterID   int64  `xml:"ALTERID"`
 	AltVch    int64  `xml:"ALTVCHID"`
 	AltMst    int64  `xml:"ALTMSTID"`
@@ -166,7 +175,7 @@ func ParseCompanies(r io.Reader, fn func(Company) error) error {
 		}
 		bf, _ := ParseDate(x.BooksFrom)
 		return fn(Company{Name: name, GUID: strings.TrimSpace(x.GUID), GSTIN: strings.TrimSpace(x.GSTIN),
-			BooksFrom: bf, AlterID: x.AlterID, AltVchID: x.AltVch, AltMstID: x.AltMst})
+			State: strings.TrimSpace(x.State), BooksFrom: bf, AlterID: x.AlterID, AltVchID: x.AltVch, AltMstID: x.AltMst})
 	})
 }
 
@@ -178,6 +187,49 @@ type xLedger struct {
 	Closing  string `xml:"CLOSINGBALANCE"`
 	AlterID  int64  `xml:"ALTERID"`
 	MasterID int64  `xml:"MASTERID"`
+	Regs     []struct {
+		From        string `xml:"APPLICABLEFROM"`
+		GSTIN       string `xml:"GSTIN"`
+		RegType     string `xml:"GSTREGISTRATIONTYPE"`
+		State       string `xml:"STATE"`
+		Transporter string `xml:"ISTRANSPORTER"`
+	} `xml:"LEDGSTREGDETAILS.LIST"`
+	OldGSTIN string `xml:"PARTYGSTIN"`
+	OldState string `xml:"LEDSTATENAME"`
+	Country  string `xml:"COUNTRYOFRESIDENCE"`
+	Currency string `xml:"CURRENCYNAME"`
+}
+
+// partyInfo takes the latest registration entry (Tally keeps a dated history), with the
+// older single fields as fallback.
+func (x *xLedger) partyInfo() PartyInfo {
+	p := PartyInfo{GSTIN: strings.TrimSpace(x.OldGSTIN), State: strings.TrimSpace(x.OldState),
+		Country: strings.TrimSpace(x.Country), Currency: strings.TrimSpace(x.Currency)}
+	best := ""
+	for _, r := range x.Regs {
+		d := ""
+		if t, err := ParseDate(r.From); err == nil {
+			d = t.Format("20060102")
+		}
+		if d < best {
+			continue
+		}
+		best = d
+		if g := strings.TrimSpace(r.GSTIN); g != "" {
+			p.GSTIN = g
+		}
+		if s := strings.TrimSpace(r.State); s != "" {
+			p.State = s
+		}
+		if t := strings.TrimSpace(r.RegType); t != "" {
+			p.RegType = t
+		}
+		p.Transporter = strings.EqualFold(strings.TrimSpace(r.Transporter), "Yes")
+	}
+	if p.Currency == "?" {
+		p.Currency = ""
+	}
+	return p
 }
 
 // ParseLedgers streams the ledger response.
@@ -192,7 +244,7 @@ func ParseLedgers(r io.Reader, fn func(Ledger) error) error {
 			return err
 		}
 		return fn(Ledger{Name: x.Name, GUID: strings.TrimSpace(x.GUID), Parent: strings.TrimSpace(x.Parent),
-			Opening: op, Closing: cl, AlterID: x.AlterID, MasterID: x.MasterID})
+			Opening: op, Closing: cl, AlterID: x.AlterID, MasterID: x.MasterID, Party: x.partyInfo()})
 	})
 }
 

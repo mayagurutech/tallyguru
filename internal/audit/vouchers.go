@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mayagurutech/tallyguru/internal/mapping"
+	"github.com/mayagurutech/tallyguru/internal/sections"
 )
 
 type dayKey struct{ date, ledger string }
@@ -41,12 +42,16 @@ type state struct {
 	dups                              map[dupKey][]dupSeen
 	numbers                           map[[2]string][]string // type+number -> guids
 	round, sunday                     []Issue
+	companyState                      string
+	gstState                          []Issue
+	gstNoState, gstNoParty            int
+	foreignAgg                        map[string]*Issue
 }
 
 func newState(ls map[string]*ledger) *state {
 	return &state{ls: ls, cashPay: map[dayKey]*dayAgg{}, cashRec: map[dayKey]*dayAgg{}, loanIn: map[dayKey]*dayAgg{},
 		loanOut: map[dayKey]*dayAgg{}, tds: map[[2]string]*tdsAgg{}, tdsSeen: map[string]bool{}, related: map[string]*Issue{},
-		dups: map[dupKey][]dupSeen{}, numbers: map[[2]string][]string{}}
+		dups: map[dupKey][]dupSeen{}, numbers: map[[2]string][]string{}, foreignAgg: map[string]*Issue{}}
 }
 
 func (s *state) led(n string) *ledger {
@@ -87,6 +92,19 @@ func (s *state) counterparty(v voucher) string {
 
 func (s *state) add(v voucher) {
 	v.party = s.counterparty(v)
+	s.checkGSTState(v, s.led(v.party))
+	for _, l := range v.lines {
+		if x := s.led(l.ledger); x.foreign && l.amount != 0 {
+			f := s.foreignAgg[x.name]
+			if f == nil {
+				f = &Issue{Party: x.name}
+				s.foreignAgg[x.name] = f
+			}
+			f.Amount += abs(l.amount)
+			f.Vouchers = append(f.Vouchers, v.guid)
+			f.Detail = fmt.Sprintf("%d entries, country %s (debits and credits together)", len(f.Vouchers), x.country)
+		}
+	}
 	var cashCr, cashDr, otherCr, otherDr int64
 	var creditors, credited []string
 	hasTDS := false
@@ -176,6 +194,9 @@ func (s *state) add(v voucher) {
 		if len(credited) == 1 {
 			party = credited[0]
 		}
+		if s.led(party).foreign {
+			continue // non-resident: 194C etc. do not apply; listed under foreign parties (pilot Q4)
+		}
 		k := [2]string{party, x.name}
 		a := s.tds[k]
 		if a == nil {
@@ -212,9 +233,13 @@ func (s *state) add(v voucher) {
 }
 
 func dayIssues(m map[dayKey]*dayAgg, over func(int64) bool, detail string) []Issue {
+	return dayIssuesBy(m, func(_ string, a int64) bool { return over(a) }, detail)
+}
+
+func dayIssuesBy(m map[dayKey]*dayAgg, over func(ledger string, amt int64) bool, detail string) []Issue {
 	var out []Issue
 	for k, a := range m {
-		if over(a.amount) {
+		if over(k.ledger, a.amount) {
 			d := detail
 			if len(a.vouchers) > 1 {
 				d += fmt.Sprintf(" (%d entries that day)", len(a.vouchers))
@@ -226,8 +251,16 @@ func dayIssues(m map[dayKey]*dayAgg, over func(int64) bool, detail string) []Iss
 }
 
 func (s *state) finish(rs map[string]*Result) {
-	rs["cash_payments"].Issues = dayIssues(s.cashPay, func(a int64) bool { return a > Limits.CashPayment }, "cash paid")
-	rs["cash_payments"].Note = "Grouped by ledger and day; where an expense ledger is shown, check who was paid. Exceptions (e.g. payments to government, banks) are for the auditor."
+	// Transporters (Tally's transporter flag on the party): the higher limit, s. 36(6).
+	rs["cash_payments"].Issues = dayIssuesBy(s.cashPay, func(led string, a int64) bool {
+		if s.led(led).transporter {
+			return a > Limits.CashTransporter
+		}
+		return a > Limits.CashPayment
+	}, "cash paid")
+	rs["cash_payments"].Note = "Grouped by ledger and day; where an expense ledger is shown, check who was paid. Parties flagged as transporters in Tally use the 35,000 limit (" +
+		sections.Cite("40A(3)-transport") + "). Exceptions (e.g. payments to government, banks) are for the auditor."
+	s.finishGST(rs)
 	rs["cash_receipts"].Issues = dayIssues(s.cashRec, func(a int64) bool { return a >= Limits.CashReceipt }, "cash received")
 	rs["cash_loans_taken"].Issues = dayIssues(s.loanIn, func(a int64) bool { return a >= Limits.CashLoan }, "loan/deposit taken in cash")
 	rs["cash_loans_repaid"].Issues = dayIssues(s.loanOut, func(a int64) bool { return a >= Limits.CashLoan }, "loan/deposit repaid in cash")

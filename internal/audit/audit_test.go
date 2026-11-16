@@ -211,3 +211,67 @@ func TestTDSBelowThresholds(t *testing.T) {
 		}
 	}
 }
+
+// Part 4b: party details from Tally (GSTIN, state, country, transporter).
+func TestPartyChecks(t *testing.T) {
+	db := books(t)
+	db.SetMeta("company_state", "Gujarat")
+	db.Exec(`INSERT INTO ledgers VALUES('20','IGST Out','Duties & Taxes',0,0,0,0),('21','CGST Out','Duties & Taxes',0,0,0,0),
+		('22','Mumbai Buyer','Sundry Debtors',0,0,0,0),('23','Local Buyer','Sundry Debtors',0,0,0,0),
+		('24','Overseas Co','Sundry Creditors',0,0,0,0),('25','Truck Co','Sundry Creditors',0,0,0,0),('26','Typo GST','Sundry Debtors',0,0,0,0)`)
+	db.Exec(`INSERT INTO ledger_map VALUES('20','tax','igst output','auto','','rule',''),('21','tax','cgst output','auto','','rule','')`)
+	db.Exec(`INSERT INTO ledger_party VALUES
+		('Mumbai Buyer','27AAPFU0939F1ZV','Maharashtra','Regular','India','',0),
+		('Local Buyer','','Gujarat','Regular','India','',0),
+		('Overseas Co','','','','United States','USD',0),
+		('Truck Co','','Gujarat','','India','',1),
+		('Typo GST','27AAPFU0939F1ZW','Maharashtra','Regular','India','',0)`)
+	tx, _ := db.BeginVouchers()
+	d := func(s string) time.Time { x, _ := time.Parse(time.DateOnly, s); return x }
+	l := func(n string, a int64) tally.LedgerLine {
+		return tally.LedgerLine{Ledger: n, Amount: tally.Paise(a * rs)}
+	}
+	put := func(g, date, typ string, ls ...tally.LedgerLine) {
+		tx.Put(tally.Voucher{GUID: g, Date: d(date), Type: typ, Lines: ls})
+	}
+	put("g1", "2026-05-04", "Sales", l("Mumbai Buyer", -11800), l("Sales", 10000), l("CGST Out", 1800)) // other state, CGST: wrong
+	put("g2", "2026-05-05", "Sales", l("Local Buyer", -11800), l("Sales", 10000), l("IGST Out", 1800))  // same state, IGST: wrong
+	put("g3", "2026-05-06", "Sales", l("Local Buyer", -11800), l("Sales", 10000), l("CGST Out", 1800))  // fine
+	put("g4", "2026-05-07", "Journal", l("Fees", -80000), l("Overseas Co", 80000))                      // foreign: no 194J case
+	put("g5", "2026-05-08", "Payment", l("Truck Co", -30000), l("Cash", 30000))                         // transporter: under 35,000
+	tx.Commit()
+	db.RebuildSummaries()
+	rsl, err := Run(db.DB, report.Period{From: "2026-04", To: "2026-06"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := map[string]Result{}
+	for _, x := range rsl {
+		r[x.ID] = x
+	}
+	if c := r["invalid_gstin"]; c.Count != 1 || c.Issues[0].Party != "Typo GST" {
+		t.Errorf("invalid gstin %+v", c.Issues)
+	}
+	g := r["igst_vs_state"]
+	if g.Count != 2 {
+		t.Fatalf("igst vs state %+v", g.Issues)
+	}
+	for _, i := range g.Issues {
+		if i.Party == "Local Buyer" && !strings.Contains(i.Detail, "IGST charged") || i.Party == "Mumbai Buyer" && !strings.Contains(i.Detail, "CGST+SGST charged") {
+			t.Errorf("%+v", i)
+		}
+	}
+	if c := r["foreign_parties"]; c.Count != 1 || c.Issues[0].Party != "Overseas Co" || !strings.Contains(c.Section, "195 of 1961") {
+		t.Errorf("foreign %+v %s", c.Issues, c.Section)
+	}
+	for _, i := range r["tds_not_deducted"].Issues {
+		if i.Party == "Overseas Co" {
+			t.Errorf("foreign party must not be in the 194 checks: %+v", i)
+		}
+	}
+	for _, i := range r["cash_payments"].Issues {
+		if i.Party == "Truck Co" {
+			t.Errorf("transporter under 35,000 listed: %+v", i)
+		}
+	}
+}

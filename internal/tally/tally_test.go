@@ -188,3 +188,25 @@ func TestParseBills(t *testing.T) {
 		t.Fatalf("bills: %+v", bs)
 	}
 }
+
+// Current TallyPrime keeps GSTIN in a dated registration list; the latest entry wins.
+func TestParseLedgerParty(t *testing.T) {
+	x := `<ENVELOPE><BODY><DATA><COLLECTION>
+<LEDGER NAME="Gupta Suppliers"><GUID>g1</GUID><PARENT>Sundry Creditors</PARENT><OPENINGBALANCE></OPENINGBALANCE><CLOSINGBALANCE></CLOSINGBALANCE>
+<LEDGSTREGDETAILS.LIST><APPLICABLEFROM>20170701</APPLICABLEFROM><GSTIN>24AAAAA0000A1Z5</GSTIN><STATE>Gujarat</STATE><GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE><ISTRANSPORTER>No</ISTRANSPORTER></LEDGSTREGDETAILS.LIST>
+<LEDGSTREGDETAILS.LIST><APPLICABLEFROM>20240401</APPLICABLEFROM><GSTIN>27AAPFU0939F1ZV</GSTIN><STATE>Maharashtra</STATE><GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE><ISTRANSPORTER>Yes</ISTRANSPORTER></LEDGSTREGDETAILS.LIST>
+<COUNTRYOFRESIDENCE>India</COUNTRYOFRESIDENCE><CURRENCYNAME>?</CURRENCYNAME></LEDGER>
+<LEDGER NAME="Old Style"><GUID>g2</GUID><PARENT>Sundry Debtors</PARENT><PARTYGSTIN>09ABCDE1234F1Z5</PARTYGSTIN><LEDSTATENAME>Uttar Pradesh</LEDSTATENAME></LEDGER>
+</COLLECTION></DATA></BODY></ENVELOPE>`
+	var ls []Ledger
+	if err := ParseLedgers(strings.NewReader(x), func(l Ledger) error { ls = append(ls, l); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	p := ls[0].Party
+	if p.GSTIN != "27AAPFU0939F1ZV" || p.State != "Maharashtra" || !p.Transporter || p.Country != "India" || p.Currency != "" {
+		t.Errorf("latest registration: %+v", p)
+	}
+	if q := ls[1].Party; q.GSTIN != "09ABCDE1234F1Z5" || q.State != "Uttar Pradesh" {
+		t.Errorf("older fields: %+v", q)
+	}
+}

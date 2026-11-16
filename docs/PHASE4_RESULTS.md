@@ -57,3 +57,23 @@ Fixed during the pilot run:
 
 Unit tests: every check at its limit and just past it (10,000 / 2 lakh / 20,000, monthly rent
 threshold, 7 vs 8 days, round-sum minimum and multiple, MSME 45 days at the period end).
+
+## Part 4b: checks from party details (16 Nov 2026)
+
+Sync now reads each ledger's GSTIN, state, registration type and transporter flag (latest entry
+of Tally's dated registration list; older fields as fallback), country and currency, plus the
+company's state. Full sync on the pilot: 1 min 5 s, 53 requests, peak RAM 37.6 MB, TB matches.
+
+| New / changed check | Pilot result (Apr–Sep 2026) |
+|---|---|
+| Invalid GSTIN (format, state code, check digit; GSTIN state vs ledger state) | 10 of 136: all "GSTIN state differs from ledger state (Madhya Pradesh)", likely the ledger state left at the company default in Tally |
+| IGST on same-state / CGST+SGST on other-state parties (company: Madhya Pradesh) | 24 cases, 4,57,143; e.g. Maruti Inv Steel Cast (Gujarat GSTIN) charged CGST+SGST. Staff reimbursement journals also appear (vendor's GST, employee as party): judge each. 17 entries without a customer/supplier ledger not judged |
+| Foreign parties (country not India), cited under 195 of 1961 (2025 section: verify) | 1: JWM Hi-Tech (China), 82,72,456 over 9 entries; now kept out of the TDS check (author's Q4) |
+| TDS not deducted | 3 (JWM removed as foreign) |
+| Cash payments: transporters (Tally flag) at 35,000, s. 36(6) | no transporter cases on the pilot |
+
+Fixed during the run: the GST state check first took expense/asset ledgers paid from bank as the
+party (they carry the company's state by default); it now uses only customer/supplier ledgers.
+
+Not done (from the field trial): PAN check (PAN on 2 of 451 ledgers: needs 26Q/TRACES files,
+part 4c); MSME from Tally (not filled: uses the mapping tag); edit log (empty: Edit Log likely off).
