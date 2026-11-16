@@ -91,3 +91,18 @@ Labels in English or Hindi (Hindi draft) from the language setting.
 Speed fixes (figures unchanged, checked on the pilot): month totals read in one pass instead of
 once per ledger (load 721 → 48 ms); ageing balances from month totals (955 → 87 ms); GST
 classifies each ledger once and reads only vouchers in the period (511 → 248 ms).
+
+## Step 7: Day Book and Excel export (16 Nov 2026)
+
+`run_report name=daybook` (default: latest month; `type` filters by voucher type) shows counts and
+values by type plus the 10 largest vouchers. `excel: true` (Day Book, ageing) writes the full detail
+to `Documents\Tally MCP by Guru\<company>\` on this PC; the AI gets only the file path.
+
+| Check | Result |
+|---|---|
+| Day Book Sep 2026 | 355 vouchers by type + largest 10; ~0.5 s |
+| Day Book Apr–Sep to Excel | 3,107 vouchers, 6,855 ledger lines, 366 KB, ~0.5 s; rows streamed (not held in RAM) |
+| Payables ageing to Excel | 8 parties, all buckets, method, MSME, unadjusted bills |
+| Opens in Excel | Yes, both files (author checked, 16 Nov 2026) |
+| Dependency | None added: own .xlsx writer on the Go standard library (no new licence) |
+| Unit tests | xlsx writer (well-formed parts, escaping, column letters), Day Book, Excel through the tool |

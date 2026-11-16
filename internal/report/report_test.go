@@ -329,3 +329,26 @@ func TestMIS(t *testing.T) {
 		t.Errorf("alerts %v", m.Alerts)
 	}
 }
+
+func TestDayBook(t *testing.T) {
+	db := books(t)
+	types, largest, n, err := DayBook(db.DB, DayBookFilter{P: Period{"2026-04", "2026-06"}}, 2)
+	if err != nil || n != 5 || len(largest) != 2 {
+		t.Fatalf("%v n=%d largest=%d", err, n, len(largest))
+	}
+	if largest[0].Value != 100000*rs || largest[0].Against != "Ram" || largest[1].Value != 70000*rs {
+		t.Errorf("largest %+v", largest)
+	}
+	var tot int64
+	for _, x := range types {
+		tot += x.Value
+	}
+	if tot != (100000+70000+5000+20000+3000)*rs {
+		t.Errorf("total %d", tot)
+	}
+	lines := 0
+	EachLine(db.DB, DayBookFilter{P: Period{"2026-05", "2026-05"}}, func(VLine) error { lines++; return nil })
+	if lines != 4 {
+		t.Errorf("May lines %d", lines)
+	}
+}

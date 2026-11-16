@@ -19,6 +19,9 @@ func (e *Env) ageing(db *store.DB, a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if x, _ := a["excel"].(bool); x {
+		return e.ageingExcel(db, r, title)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s, %s ageing as on %s: %s from %s", db.Label.Company, title, r.AsOf.Format("02-01-2006"), amt(r.Total), parties(len(r.Parties)))
 	if len(r.Parties) == 0 {

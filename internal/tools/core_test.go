@@ -172,3 +172,22 @@ func TestToolDefinitionSize(t *testing.T) {
 		t.Logf("core tool definitions: %d bytes, ~%d tokens", len(b), tok)
 	}
 }
+
+func TestDayBookExcel(t *testing.T) {
+	e, db := env(t)
+	authorise(t, e)
+	db.RebuildSummaries()
+	tbcheck.Run(db)
+	e.Cfg.ExportDir = t.TempDir()
+	out, err := e.runReport(map[string]any{"name": "daybook", "fy": "2026-27", "excel": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Saved 2 vouchers and 4 ledger lines") || !strings.Contains(out, e.Cfg.ExportDir) {
+		t.Errorf("%s", out)
+	}
+	sum, err := e.runReport(map[string]any{"name": "daybook", "fy": "2026-27"})
+	if err != nil || !strings.Contains(sum, "2 vouchers") || strings.Contains(sum, "Saved") {
+		t.Errorf("%v %s", err, sum)
+	}
+}

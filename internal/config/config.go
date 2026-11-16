@@ -60,6 +60,8 @@ type Config struct {
 	PrivacyMode bool `json:"privacy_mode"`
 	// NoAutoRefresh switches OFF the quick check with Tally before answering (on by default).
 	NoAutoRefresh bool `json:"no_auto_refresh,omitempty"`
+	// ExportDir is where Excel files are saved (default: Documents\Tally MCP by Guru).
+	ExportDir string `json:"export_dir,omitempty"`
 }
 
 // Default is used before setup has run: core only, read-only.

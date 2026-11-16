@@ -14,12 +14,12 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: mis (owner's one-page summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today). " +
+		Description: "Financial reports. name: mis (owner's one-page summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today), daybook (type: voucher type; default latest month). " +
 			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
-			"layout: tally (default) or schedule3. group: list ledgers of one group.",
+			"layout: tally (default) or schedule3. group: list ledgers of one group. excel: full detail to an Excel file on this PC (daybook, ageing).",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
-			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"top":{"type":"integer"}},"required":["name"]}`),
+			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing","daybook"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
+			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"type":{"type":"string"},"excel":{"type":"boolean"},"top":{"type":"integer"}},"required":["name"]}`),
 		Handler: e.runReport}}
 	for i := range ts {
 		ts[i].Handler = e.withNote(ts[i].Handler)
@@ -41,9 +41,16 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 	}
 	var first, last string
 	db.QueryRow(`SELECT COALESCE(MIN(month),''), COALESCE(MAX(month),'') FROM month_ledger`).Scan(&first, &last)
-	p, err := report.ParsePeriod(str(a, "fy"), str(a, "from"), str(a, "to"), first, last)
+	from := str(a, "from")
+	if str(a, "name") == "daybook" && from == "" && str(a, "fy") == "" {
+		from = last // Day Book default: the latest month
+	}
+	p, err := report.ParsePeriod(str(a, "fy"), from, str(a, "to"), first, last)
 	if err != nil {
 		return "", err
+	}
+	if str(a, "name") == "daybook" {
+		return e.dayBook(db, a, p)
 	}
 	bk, err := report.Load(db.DB, db.Label.Company, p)
 	if err != nil {
