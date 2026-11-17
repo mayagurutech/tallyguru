@@ -34,7 +34,7 @@ tables (secondary sources, which disagree in places):
 |---|---|---|
 | 4a | Books-only checks (most of 3CD and hygiene) | Nothing new: data already synced |
 | 4b | Checks needing party details | Ledger PAN, GSTIN, MSME details; voucher GST detail (verify first, see §4) |
-| 4c | GST and TDS portal reconciliation | Files the user downloads (GSTR-1/3B/2B, 26AS/AIS, 26Q); 2B inside Tally if readable |
+| 4c | Dropped from the server (17 Nov 2026): portal reco done with a skill or Claude Code (CLAUDE.md 8b) | |
 
 ## 2. Part 4a: books-only checks
 
@@ -58,7 +58,7 @@ Output: `run_audit(check, params)` (one tool, short catalog, like `run_report`).
 per check (count and amount). `excel: true` writes **one workbook: Summary, Issues, Working**
 (Working = every row behind each issue, so the auditor can tick it).
 
-## 3. Part 4c: portal reconciliation (manual file upload)
+## 3. Part 4c: portal reconciliation. DROPPED from the server 17 Nov 2026 (CLAUDE.md 8b); kept for reference
 
 | Reco | Books side | Portal side |
 |---|---|---|

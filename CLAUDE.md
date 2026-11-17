@@ -77,8 +77,8 @@ Core rule: scripts/server handle data, the AI handles judgment. Raw rows never g
 | Masters | Create/alter ledgers, stock items, groups, cost centres, units. |
 | Bulk import | Hundreds of entries from Excel, PDF, photos; posted in batches of ~50. |
 | Bank | Statements as PDF, Excel, scanned copy, mobile photo. Match against books, suggest entries for unmatched, post after approval. Scans/photos: show token notice first ("Reading scanned or photographed statements uses more AI tokens than PDF or Excel. Continue?"), proceed only on confirmation, read page by page, validate each page's running balance and opening/closing before posting. |
-| GST reco | Books vs GSTR-1, 3B, 2B. 2B via BOTH: data already fetched inside TallyPrime AND manual file upload. Checks: 17(5) blocked credit, RCM not booked, wrong rate, IGST/CGST vs state, invalid GSTIN. |
-| TDS reco | Expense ledgers over thresholds without TDS (194C/J/I/H/Q), wrong section/rate, missing PAN (206AA), late deduction/deposit interest; books vs 26Q/24Q, 26AS, AIS, TRACES files (manual upload). |
+| GST reco | Server: books-side checks only (17(5), RCM, rate, IGST vs state, invalid GSTIN). Matching with GSTR-1/3B/2B is done by a skill or Claude Code, not the server (see 8b). Checks: 17(5) blocked credit, RCM not booked, wrong rate, IGST/CGST vs state, invalid GSTIN. |
+| TDS reco | Expense ledgers over thresholds without TDS (194C/J/I/H/Q), wrong section/rate, missing PAN (206AA), late deduction/deposit interest. Books vs 26Q/24Q, 26AS, AIS, TRACES: skill or Claude Code, not the server (see 8b). |
 | Audit | 3CD: 40A(3) cash > 10,000, 269ST, 269SS/T, 43B(h) MSME > 45 days, 40(a)(ia), related parties. Hygiene: bank reco, negative cash/stock, suspense, duplicates, round sums, Sunday/holiday entries, ageing, edit log. One Excel report: Summary, Issues, Working. Tool finds issues; judgment and sign-off stay with the auditor. |
 | Reports | Financial statements, GST/TDS reports, ageing, cash flow, ratios, MIS, CMA; Excel + PDF export. |
 | Banker snapshot | Shareable file: financials, stock, ratios; NO personal data. |
@@ -143,7 +143,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
 | 1b | Benchmark vs Dhananjay's server: same PC, client, 10 questions; measure peak RAM (server + Tally), freezes, time/answer, tokens/question (tokens measured with AND without the skill layer) | Clearly better on RAM and tokens, else rethink |
 | 2 | Ledger mapping | Pilots fully mapped and confirmed |
 | 3 | Reports + owner MIS | Answers < 1 s; numbers match Tally |
-| 4 | Audit: books-only checks, then GST/TDS portal reco | Results match manual check on pilots |
+| 4 | Audit: books-only checks from Tally (portal reco moved to skills, see 8b) | Results match manual check on pilots |
 | 5 | Accounting: all vouchers, masters, changes | Tested on dummy company; zero wrong postings |
 | 6 | Bulk import + bank statements | 1,000 vouchers in minutes on 4 GB PC; every statement page balances |
 | 7 | Banker snapshot | No personal data in snapshot |
@@ -161,6 +161,14 @@ Portal data is manual download/upload (direct portal login is out of scope).
   Move long guidance out of tool descriptions into skills to keep tool definitions small.
 - Draft skill playbooks from Phase 4 onward, alongside each audit/reco workflow; ship in Phase 8.
 - Skill text follows the same legal wording rules (§7, §7a).
+
+## 8b. Tally-only server (decided 17 Nov 2026)
+
+- The MCP server reads only Tally (live or backup). It never reads portal files, statements or
+  other documents. Keep it simple: no per-client file setup.
+- Portal reconciliation (GSTR-1/3B/2B, 26Q, 26AS/AIS) is done by the author with a skill or
+  Claude Code, using the server's books-side reports (run_report gst/tds) plus the portal files.
+- Phases 6 (bulk import, bank statements) read outside documents: revisit before Phase 6.
 
 ## 9. Open items to verify in Phase 1
 
