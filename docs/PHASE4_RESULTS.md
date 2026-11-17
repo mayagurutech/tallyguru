@@ -75,5 +75,11 @@ company's state. Full sync on the pilot: 1 min 5 s, 53 requests, peak RAM 37.6 M
 Fixed during the run: the GST state check first took expense/asset ledgers paid from bank as the
 party (they carry the company's state by default); it now uses only customer/supplier ledgers.
 
+Author's verification, 17 Nov 2026 (4 questions, all flags confirmed, no code change):
+- Q1 Maruti Inv Steel Cast, Journal 2371 (24-08-2026): CGST+SGST charged, should be IGST. Flag right.
+- Q2 Staff reimbursement journals with IGST: keep them listed for the auditor to judge.
+- Q3 Axespoint Technologies: party is in Haryana; ledger state left at MP. Flag right.
+- Q4 Foreign parties: JWM is the only one; total matches Tally.
+
 Not done (from the field trial): PAN check (PAN on 2 of 451 ledgers: needs 26Q/TRACES files,
 part 4c); MSME from Tally (not filled: uses the mapping tag); edit log (empty: Edit Log likely off).
