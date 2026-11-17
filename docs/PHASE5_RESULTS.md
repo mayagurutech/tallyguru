@@ -45,11 +45,49 @@ The accountant profile with entry tools is **~1,429 tokens**, against the 1,500 
 and changes tools still have to fit, so the descriptions must be trimmed or tools merged before
 they are added.
 
+## Step 6: masters (17 Nov 2026)
+
+`draft_master` creates or alters a ledger, group, stock item, unit or cost centre. On alter it
+changes only the fields given and keeps the current values ("Now: ...") as the undo record. To fit
+the token target, `list_drafts` and `post_drafts` were merged into one `drafts` tool (list, post
+or discard). The `number` field was dropped because Tally numbers vouchers itself, and the item
+unit is taken from the stock item.
+
+- **Checks:**
+  - The name doesn't already exist (or must exist, for an alter).
+  - The parent group exists (with suggestions if not).
+  - GSTIN format, state code and check digit; the state is taken from the GSTIN, and a different
+    state given is refused.
+  - A known state name.
+  - A warning when a customer or supplier has no state.
+- **Posting order:**
+  1. Masters first, one request each, so each result is known.
+  2. Sync.
+  3. Vouchers in the same post are checked again against the new masters, then posted.
+- **Fixed on the first trial:** the state sent in the old single field (`LEDSTATENAME`) was dropped
+  by TallyPrime. State and GSTIN now go in the dated GST registration and mailing-address lists,
+  with the old fields kept for older releases. An alter of the state keeps the existing GSTIN.
+- **New warning:** "company state not set in Tally". TEST MCP has no state, so IGST vs CGST+SGST
+  can't be judged there. Before, the check was skipped without saying so.
+
+### Trial on TEST MCP
+
+- **Masters posted 8 of 8:**
+  - unit Kg;
+  - stock item Steel Rod (HSN 7214);
+  - ledger Indore Metals with an MP GSTIN (state filled from the GSTIN);
+  - state alters for Shyam Enterprises and Indore Metals;
+  - group Office Costs;
+  - cost centre Indore Branch.
+- Re-reading from Tally shows the states and registration types stored.
+- Creating an existing "Rent" was refused ("use action alter").
+- **Item invoice posted:** 10 Kg Steel Rod × 100 + CGST/SGST, allocated to Sales 18%. Stock shows
+  −10 Kg, and the trial balance matches Tally.
+- **Tool definitions:** the accountant profile with entry and masters is ~1,492 tokens (target 1,500).
+
 ### Next
 
-1. Sales and purchase with an item invoice on TEST MCP (create a stock item first, which needs masters).
-2. Credit and debit notes, then the stock journal.
-3. Masters (`draft_master`).
-4. Alter, cancel and delete with a before/after view and typed confirmation, plus the undo snapshot.
-5. The full test run: every voucher type, wrong inputs, a batch of 50, and a check that Tally
-   rejecting part of a batch is reported per voucher.
+1. Alter, cancel and delete (`draft_change`). There is no room left under 1,500 tokens, so it needs
+   its own module (`changes` is already separate in the config) or fewer tools elsewhere in that profile.
+2. Credit and debit notes and the stock journal on TEST MCP.
+3. The full test run: a batch of 50, wrong inputs, and Tally rejecting part of a batch.

@@ -147,7 +147,7 @@ type Book struct {
 	ledgers            map[string]ledgerInfo
 	lower              map[string]string
 	vtypes             map[string]string // type -> base
-	items              map[string]bool
+	items              map[string]string // stock item -> base unit
 	companyState, from string
 }
 
@@ -158,7 +158,7 @@ type ledgerInfo struct {
 
 // LoadBook reads masters needed for checks.
 func LoadBook(db *sql.DB) (*Book, error) {
-	b := &Book{db: db, ledgers: map[string]ledgerInfo{}, lower: map[string]string{}, vtypes: map[string]string{}, items: map[string]bool{}}
+	b := &Book{db: db, ledgers: map[string]ledgerInfo{}, lower: map[string]string{}, vtypes: map[string]string{}, items: map[string]string{}}
 	anc := map[string]map[string]bool{}
 	rows, err := db.Query(`SELECT name, ancestor FROM group_anc`)
 	if err != nil {
@@ -204,12 +204,12 @@ func LoadBook(db *sql.DB) (*Book, error) {
 		b.vtypes[n] = base
 	}
 	rows.Close()
-	rows, err = db.Query(`SELECT name FROM stock_items`)
+	rows, err = db.Query(`SELECT name, unit FROM stock_items`)
 	if err == nil {
 		for rows.Next() {
-			var n string
-			rows.Scan(&n)
-			b.items[n] = true
+			var n, u string
+			rows.Scan(&n, &u)
+			b.items[n] = u
 		}
 		rows.Close()
 	}
@@ -258,8 +258,10 @@ func (b *Book) Check(v *Voucher) (errs, warns []string) {
 		if !ok {
 			errs = append(errs, fmt.Sprintf("ledger %q not found%s", n, b.suggest(n)))
 		}
-		if !b.items[v.Items[i].Item] {
+		if u, ok := b.items[v.Items[i].Item]; !ok {
 			errs = append(errs, fmt.Sprintf("stock item %q not found", v.Items[i].Item))
+		} else if v.Items[i].Unit == "" {
+			v.Items[i].Unit = u
 		}
 		// Sign of the item line follows the voucher: sales/credit note Cr, purchase/debit note Dr.
 		switch v.Base {
@@ -422,6 +424,9 @@ func (b *Book) gstWarnings(v *Voucher) []string {
 		return nil
 	}
 	var w []string
+	if b.companyState == "" {
+		w = append(w, "company state not set in Tally: IGST vs CGST+SGST not checked")
+	}
 	if v.Party != "" && b.companyState != "" {
 		p := b.ledgers[v.Party]
 		st := p.state
@@ -551,4 +556,20 @@ func (v *Voucher) Preview() string {
 	}
 	fmt.Fprintf(&b, "  Total %s. Narration: %s", rs(dr), v.Narration())
 	return b.String()
+}
+
+// Total is the voucher's debit total.
+func (v *Voucher) Total() int64 {
+	var dr int64
+	for _, l := range v.Lines {
+		if l.Amount < 0 {
+			dr -= l.Amount
+		}
+	}
+	for _, it := range v.Items {
+		if it.Amount < 0 {
+			dr -= it.Amount
+		}
+	}
+	return dr
 }

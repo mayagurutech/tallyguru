@@ -25,42 +25,72 @@ func Save(db *sql.DB, v *Voucher) error {
 	return err
 }
 
-// Load returns drafts by ID that are still waiting to be posted.
-func Load(db *sql.DB, ids []int64) ([]Voucher, error) {
+// SaveMaster stores a new master draft and sets its ID.
+func SaveMaster(db *sql.DB, m *Master) error {
 	db.Exec(Schema)
-	var out []Voucher
+	res, err := db.Exec(`INSERT INTO drafts(created, kind, body, status) VALUES(?, 'master', '{}', 'draft')`, time.Now().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	m.ID, _ = res.LastInsertId()
+	b, _ := json.Marshal(m)
+	_, err = db.Exec(`UPDATE drafts SET body=? WHERE id=?`, string(b), m.ID)
+	return err
+}
+
+// Draft is a stored draft: a voucher or a master.
+type Draft struct {
+	ID int64
+	V  *Voucher
+	M  *Master
+}
+
+func decode(id int64, kind, body string) (Draft, error) {
+	d := Draft{ID: id}
+	if kind == "master" {
+		d.M = &Master{}
+		return d, json.Unmarshal([]byte(body), d.M)
+	}
+	d.V = &Voucher{}
+	return d, json.Unmarshal([]byte(body), d.V)
+}
+
+// Load returns drafts by ID that are still waiting to be posted.
+func Load(db *sql.DB, ids []int64) ([]Draft, error) {
+	db.Exec(Schema)
+	var out []Draft
 	for _, id := range ids {
-		var body, status string
-		if err := db.QueryRow(`SELECT body, status FROM drafts WHERE id=?`, id).Scan(&body, &status); err != nil {
+		var kind, body, status string
+		if err := db.QueryRow(`SELECT kind, body, status FROM drafts WHERE id=?`, id).Scan(&kind, &body, &status); err != nil {
 			return nil, fmt.Errorf("draft %d not found", id)
 		}
 		if status != "draft" {
 			return nil, fmt.Errorf("draft %d is already %s", id, status)
 		}
-		var v Voucher
-		if err := json.Unmarshal([]byte(body), &v); err != nil {
+		d, err := decode(id, kind, body)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, v)
+		out = append(out, d)
 	}
 	return out, nil
 }
 
 // Pending lists drafts waiting to be posted.
-func Pending(db *sql.DB) ([]Voucher, error) {
+func Pending(db *sql.DB) ([]Draft, error) {
 	db.Exec(Schema)
-	rows, err := db.Query(`SELECT body FROM drafts WHERE status='draft' ORDER BY id`)
+	rows, err := db.Query(`SELECT id, kind, body FROM drafts WHERE status='draft' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Voucher
+	var out []Draft
 	for rows.Next() {
-		var body string
-		rows.Scan(&body)
-		var v Voucher
-		if json.Unmarshal([]byte(body), &v) == nil {
-			out = append(out, v)
+		var id int64
+		var kind, body string
+		rows.Scan(&id, &kind, &body)
+		if d, err := decode(id, kind, body); err == nil {
+			out = append(out, d)
 		}
 	}
 	return out, rows.Err()

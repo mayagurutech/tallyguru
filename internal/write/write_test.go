@@ -33,7 +33,7 @@ func testBook(t *testing.T) (*store.DB, *Book) {
 	if err := db.ReplaceLedgers([]tally.Ledger{
 		l("HDFC Bank", "Bank Accounts", tally.PartyInfo{}),
 		l("Rent", "Indirect Expenses", tally.PartyInfo{}),
-		l("Ram Traders", "Sundry Debtors", tally.PartyInfo{GSTIN: "23AAPFU0939F1ZV", State: "Madhya Pradesh"}),
+		l("Ram Traders", "Sundry Debtors", tally.PartyInfo{GSTIN: "23AAPFU0939F1Z3", State: "Madhya Pradesh"}),
 		l("Shyam Enterprises", "Sundry Debtors", tally.PartyInfo{State: "Gujarat"}),
 		l("Sales 18%", "Sales Accounts", tally.PartyInfo{}),
 		l("Output CGST", "Duties & Taxes", tally.PartyInfo{}),

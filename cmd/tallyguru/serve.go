@@ -51,6 +51,12 @@ func buildServer(root string) (*mcp.Server, error) {
 	if cfg.Enabled("accounting") {
 		s.Add(tools.Accounting(env)...)
 	}
+	if cfg.Enabled("masters") {
+		if !cfg.Enabled("accounting") {
+			s.Add(tools.PostTools(env)...) // drafts tool
+		}
+		s.Add(tools.Masters(env)...)
+	}
 	// Later phases register their modules here, each behind cfg.Enabled(id).
 	return s, nil
 }
