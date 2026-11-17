@@ -48,6 +48,9 @@ func buildServer(root string) (*mcp.Server, error) {
 		}
 		s.Add(tools.Audit(env)...)
 	}
+	if cfg.Enabled("accounting") {
+		s.Add(tools.Accounting(env)...)
+	}
 	// Later phases register their modules here, each behind cfg.Enabled(id).
 	return s, nil
 }

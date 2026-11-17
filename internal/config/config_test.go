@@ -10,10 +10,9 @@ func TestProfiles(t *testing.T) {
 	if a.ReadOnly {
 		t.Error("accountant should not be read-only by default")
 	}
-	// Phase 4: core, mapping, reports and the GST/TDS reco modules load; write modules stay
-	// off until Phase 5. (The accountant profile has no audit module; the auditor's has.)
-	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"core", "gst", "mapping", "reports", "tds"}) {
-		t.Errorf("phase 4 accountant enabled = %v", got)
+	// Phase 5: write modules load for the accountant (not read-only). Bulk and bank wait for Phase 6.
+	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"accounting", "changes", "core", "gst", "mapping", "masters", "reports", "tds"}) {
+		t.Errorf("phase 5 accountant enabled = %v", got)
 	}
 	for _, p := range []string{"owner", "auditor", "banker"} {
 		c, _ := FromProfile(p)
@@ -30,15 +29,15 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
-func TestWriteModulesNeverLoadInPhase1(t *testing.T) {
+func TestReadOnlyHidesWriteModules(t *testing.T) {
 	c := Default()
-	c.ReadOnly = false
+	c.ReadOnly = true
 	for _, m := range Modules {
 		c.Modules[m.ID] = true
 	}
 	for _, m := range Modules {
 		if m.Write && c.Enabled(m.ID) {
-			t.Errorf("write module %s loaded in phase %d", m.ID, CurrentPhase)
+			t.Errorf("write module %s loaded while read-only", m.ID)
 		}
 	}
 }
