@@ -1,4 +1,4 @@
-# Phase 4 results (in progress)
+# Phase 4 results (closed 17 Nov 2026)
 
 ## Status page (16 Nov 2026)
 
@@ -83,3 +83,23 @@ Author's verification, 17 Nov 2026 (4 questions, all flags confirmed, no code ch
 
 Not done (from the field trial): PAN check (PAN on 2 of 451 ledgers: needs 26Q/TRACES files,
 part 4c); MSME from Tally (not filled: uses the mapping tag); edit log (empty: Edit Log likely off).
+
+## Part 4c: dropped from the server (17 Nov 2026)
+
+Author's decision: the server reads only Tally (CLAUDE.md §8b). Portal reconciliation is done with
+a skill or Claude Code using `run_report gst/tds` and the downloaded portal files.
+
+## End-of-phase measurements (17 Nov 2026, pilot Advancetech, Apr–Sep 2026, all entries)
+
+| Target | Measured | Result |
+|---|---|---|
+| Answers < 1 s per check | Full audit (17 checks) 0.52 s; Excel workbook (432 issues + entries) 0.16 s | Met |
+| Full audit run: a few thousand tokens | ~460 tokens (1,831 characters); Excel returns only a path (~50) | Met |
+| Tool definitions < 1,500 per profile | Owner ~754; Accountant ~996; Auditor with run_audit ~1,208 (now in the unit test) | Met |
+| Server RAM < 50 MB idle | 15.7 MB working set | Met |
+| RAM during the largest job | 79.3 MB peak (full audit + workbook) | Met (< 150) |
+| Results match the manual check | Author's Q1–Q8 (4a) and Q1–Q4 (4b): flags confirmed; errors found were fixed | Met |
+
+Carried forward: edit log (Tally's Edit Log off on the pilot); the author to confirm the 2025
+section table and tag more related parties/MSME; the Auditor skill playbook (Phase 8); the
+installed server in the Claude app needs the new build for run_report and run_audit.

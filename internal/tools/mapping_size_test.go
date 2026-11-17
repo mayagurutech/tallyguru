@@ -24,6 +24,7 @@ func TestProfileToolSize(t *testing.T) {
 	}{
 		{"owner (core + reports)", [][]byte{mustJSON(Core(e)), mustJSON(Reports(e))}},
 		{"accountant/auditor (core + mapping + reports)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e))}},
+		{"auditor (core + mapping + reports + audit)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Audit(e))}},
 	} {
 		n := 0
 		for _, b := range p.mods {
