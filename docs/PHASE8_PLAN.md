@@ -10,18 +10,44 @@ Done when: a non-technical user installs it alone, and the server works fully wi
   page), `forget`, `serve`.
 - No installer, no signing, no user guides, no skills.
 
+## 0. Control panel: everything from one local page (added 18 Nov 2026, author)
+
+`tallyguru ui` grows from the status page into the single place to run the tool. The installer
+opens it at the end, and a Start-menu shortcut opens it later. The command line stays for support
+and scripts.
+
+**Same safety as today:**
+- The page listens on 127.0.0.1 only and is opened with a one-time key in the address.
+- Every action is a POST with that key; the page loads no outside scripts or fonts.
+- It runs only while open.
+- The AI never sees the page, and the page never sends data anywhere.
+
+| Section | The user can |
+|---|---|
+| Welcome (first run) | Read the disclaimer and the DPDP notice and agree, choose English or Hindi, and choose a role profile |
+| Connection | See whether Tally is reachable (host and port, TallyPrime version) and follow the steps to turn on the XML port. Run the checks that `doctor` runs |
+| AI app | Connect Claude Desktop with one click (writes its config after showing the change), or copy the entry for any other MCP app |
+| Features | Switch modules on or off (core, mapping, reports, audit, accounting, masters, changes, bulk, bank), read-only on or off, privacy mode, masking. Each switch shows its token cost. Changes apply when the AI app restarts, and the page says so |
+| Companies | Add a live company or a restored backup; give the typed self-certification of authorisation (optional letter upload, kept locally); see the yearly re-confirm date; sync now or a full re-check, with progress; see the TB check; delete a client's data (typed confirmation) |
+| Mapping | The existing review page: confirm tags, answer the open questions |
+| Rules | List, edit and delete a client's remembered rules |
+| Drafts and writes | See waiting drafts with their previews; post or discard them after confirming (the same checks and typed word for changes); see the write log; turn on live writes for one company (ALLOW_LIVE_WRITES) with a typed confirmation and a backup reminder |
+| Exports | Recent Excel files, and open the folder |
+| Updates | Current version, and the latest public release from GitHub (read only) |
+
+Data stays in the local database; the page reads it on this PC. Live writes, client deletion and
+changes still need a typed word, as in chat.
+
 ## 1. Installer (Windows first)
 
 - **Recommendation: one setup .exe built with Inno Setup.** Inno Setup is free; the tool is only
   used to build the installer and is not shipped as a dependency. The installer:
   1. copies `tallyguru.exe` to `%LOCALAPPDATA%\TallyGuru\bin`, so no admin rights are needed;
   2. shows the disclaimer and the DPDP notice, and needs "I agree" to continue;
-  3. runs `tallyguru setup` (role profile and features, English or Hindi);
-  4. checks Tally: finds TallyPrime on port 9000 and, if it isn't reachable, shows the steps to turn
-     on Tally's XML port (F1 > Settings > Connectivity);
-  5. adds the server to Claude Desktop's config, after asking. For other AI apps it shows the
-     command to paste.
-  6. Uninstall removes the program. It asks before deleting client data, and that data can also be
+  3. creates a Start-menu shortcut to the control panel;
+  4. opens the control panel (§0), where the role profile, features, Tally connection, AI app and
+     first company are set up.
+  5. Uninstall removes the program. It asks before deleting client data, and that data can also be
      removed per client with `forget`.
 - **Alternative:** a zip with the .exe plus a `setup` command (no installer). This is simpler but
   harder for non-technical users.
@@ -73,7 +99,9 @@ Done when: a non-technical user installs it alone, and the server works fully wi
 
 ## 6. Build order
 
-1. README and the disclaimer/notice text (needed by the installer).
+1. README and the disclaimer/notice text (needed by the installer and the panel).
+1a. Control panel (§0), one section at a time: Welcome, Connection, AI app, Features, Companies,
+    then Rules, Drafts and writes, Exports, Updates. Mapping already exists.
 2. `tallyguru version` and a `doctor` command (checks Tally, the config and the Claude Desktop
    entry: one command for support).
 3. Installer, tried on a clean Windows PC or VM with a 4 GB user account.
@@ -88,3 +116,7 @@ Done when: a non-technical user installs it alone, and the server works fully wi
 1. Inno Setup installer (recommended), or a zip with a setup command?
 2. Is Hindi needed in the guides for the first release, or English only?
 3. Who will do the "install unaided" test (a staff member, a client)?
+4. Posting drafts from the control panel: allowed (with the same checks and confirmation), or
+   view only, with posting kept in the AI chat?
+5. Should the panel start with Windows and keep running, or open only when the user opens it
+   (today's rule; recommended)?
