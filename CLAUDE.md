@@ -168,7 +168,9 @@ Portal data is manual download/upload (direct portal login is out of scope).
   other documents. Keep it simple: no per-client file setup.
 - Portal reconciliation (GSTR-1/3B/2B, 26Q, 26AS/AIS) is done by the author with a skill or
   Claude Code, using the server's books-side reports (run_report gst/tds) plus the portal files.
-- Phases 6 (bulk import, bank statements) read outside documents: revisit before Phase 6.
+- Phase 6 (decided 18 Nov 2026): the AI app or a skill reads Excel/PDF/photo files and bank
+  statements; the server only receives the extracted entries or statement lines through its tools
+  (bulk drafts, bank matching, balance checks) and still reads nothing but Tally.
 
 ## 9. Open items to verify in Phase 1
 
