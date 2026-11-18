@@ -1,4 +1,4 @@
-# Phase 5 results (18 Nov 2026)
+# Phase 5 results (closed 18 Nov 2026 by the author)
 
 ## Steps 1–4: voucher entry, draft → preview → post (17 Nov 2026)
 
