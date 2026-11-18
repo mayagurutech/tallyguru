@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -26,12 +27,13 @@ func TestProfileToolSize(t *testing.T) {
 		{"accountant/auditor (core + mapping + reports)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e))}},
 		{"auditor (core + mapping + reports + audit)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Audit(e))}},
 		{"accountant with entry (core + mapping + reports + accounting + masters)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Accounting(e)), mustJSON(Masters(e))}},
+		{"accountant with changes switched on", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Accounting(e)), mustJSON(Masters(e)), mustJSON(Changes(e))}},
 	} {
 		n := 0
 		for _, b := range p.mods {
 			n += len(b)
 		}
-		if tok := n / 4; tok > 1500 {
+		if tok := n / 4; tok > 1500 && !strings.Contains(p.name, "switched on") { // author 18 Nov 2026: changes may exceed while on
 			t.Errorf("%s: ~%d tokens, over 1,500", p.name, tok)
 		} else {
 			t.Logf("%s: ~%d tokens", p.name, tok)

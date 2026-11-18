@@ -51,6 +51,9 @@ func buildServer(root string) (*mcp.Server, error) {
 	if cfg.Enabled("accounting") {
 		s.Add(tools.Accounting(env)...)
 	}
+	if cfg.Enabled("changes") {
+		s.Add(tools.Changes(env)...)
+	}
 	if cfg.Enabled("masters") {
 		if !cfg.Enabled("accounting") {
 			s.Add(tools.PostTools(env)...) // drafts tool

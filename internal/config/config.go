@@ -37,7 +37,7 @@ const CurrentPhase = 5
 // Profiles are presets of modules; the user can adjust afterwards.
 var Profiles = map[string][]string{
 	"owner":      {"core", "reports"},
-	"accountant": {"core", "mapping", "reports", "gst", "tds", "accounting", "changes", "masters", "bulk", "bank"},
+	"accountant": {"core", "mapping", "reports", "gst", "tds", "accounting", "masters", "bulk", "bank"}, // changes: off by default, switch on when needed,
 	"auditor":    {"core", "mapping", "reports", "audit", "gst", "tds"},
 	"banker":     {"banker"},
 }

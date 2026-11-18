@@ -11,7 +11,7 @@ func TestProfiles(t *testing.T) {
 		t.Error("accountant should not be read-only by default")
 	}
 	// Phase 5: write modules load for the accountant (not read-only). Bulk and bank wait for Phase 6.
-	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"accounting", "changes", "core", "gst", "mapping", "masters", "reports", "tds"}) {
+	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"accounting", "core", "gst", "mapping", "masters", "reports", "tds"}) {
 		t.Errorf("phase 5 accountant enabled = %v", got)
 	}
 	for _, p := range []string{"owner", "auditor", "banker"} {

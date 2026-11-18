@@ -91,3 +91,30 @@ unit is taken from the stock item.
    its own module (`changes` is already separate in the config) or fewer tools elsewhere in that profile.
 2. Credit and debit notes and the stock journal on TEST MCP.
 3. The full test run: a batch of 50, wrong inputs, and Tally rejecting part of a batch.
+
+## Step 7: alter, cancel, delete (18 Nov 2026, in progress)
+
+`change_voucher` is in its own `changes` module, off by default in the accountant profile (author's
+decision, 18 Nov 2026). With it switched on, the tool definitions are ~1,663 tokens, over the
+1,500 target only while it is on. The size test reports this case without failing.
+
+- **Step 1:** find the voucher by type and number (and date if the number repeats). The preview
+  shows Now and After and a one-time word (e.g. `DELETE-4754`) that the user must type. There is no
+  default between cancel and delete (author's decision).
+- **Step 2:** `draft_id` plus the typed word.
+  - A wrong word is refused.
+  - The voucher must still match the preview, else nothing is posted.
+  - The voucher is identified in Tally by its GUID.
+  - The result is confirmed from the refreshed books: the GUID is gone, cancelled is set, or the
+    new narration marker appears.
+- **Undo:** the full before-voucher goes to `writes.jsonl`.
+- **Not allowed here:** altering sales, purchase and notes, because they may hold stock lines the
+  local books don't keep. Cancel and delete work for those types.
+- **Kept apart:** change drafts can't be posted through the `drafts` tool.
+
+### Trial on TEST MCP
+
+- Prepared an alter of Payment 14 (25,000 → 26,000), a cancel of Contra 4 and a delete of Journal 5.
+- A wrong word was refused.
+- `drafts` refused to post a change draft.
+- Posting is pending: Tally was not running. The drafts are waiting (17–19).

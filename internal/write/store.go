@@ -47,6 +47,9 @@ type Draft struct {
 
 func decode(id int64, kind, body string) (Draft, error) {
 	d := Draft{ID: id}
+	if kind == "change" {
+		return d, fmt.Errorf("draft %d is a change: post it with change_voucher and the typed word", id)
+	}
 	if kind == "master" {
 		d.M = &Master{}
 		return d, json.Unmarshal([]byte(body), d.M)
