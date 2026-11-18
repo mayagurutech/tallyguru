@@ -92,7 +92,7 @@ unit is taken from the stock item.
 2. Credit and debit notes and the stock journal on TEST MCP.
 3. The full test run: a batch of 50, wrong inputs, and Tally rejecting part of a batch.
 
-## Step 7: alter, cancel, delete (18 Nov 2026, in progress)
+## Step 7: alter, cancel, delete (18 Nov 2026)
 
 `change_voucher` is in its own `changes` module, off by default in the accountant profile (author's
 decision, 18 Nov 2026). With it switched on, the tool definitions are ~1,663 tokens, over the
@@ -104,7 +104,7 @@ decision, 18 Nov 2026). With it switched on, the tool definitions are ~1,663 tok
 - **Step 2:** `draft_id` plus the typed word.
   - A wrong word is refused.
   - The voucher must still match the preview, else nothing is posted.
-  - The voucher is identified in Tally by its GUID.
+  - Tally finds the voucher by date, type and number (see the trial below).
   - The result is confirmed from the refreshed books: the GUID is gone, cancelled is set, or the
     new narration marker appears.
 - **Undo:** the full before-voucher goes to `writes.jsonl`.
@@ -117,4 +117,20 @@ decision, 18 Nov 2026). With it switched on, the tool definitions are ~1,663 tok
 - Prepared an alter of Payment 14 (25,000 → 26,000), a cancel of Contra 4 and a delete of Journal 5.
 - A wrong word was refused.
 - `drafts` refused to post a change draft.
-- Posting is pending: Tally was not running. The drafts are waiting (17–19).
+- **First post (18 Nov 2026) failed safely but left one wrong entry:**
+  - Identifying the voucher by GUID (`TAGNAME="GUID"`) is not recognised by Tally.
+  - The alter created a new voucher instead (Payment 15, 26,000). The check after posting reported
+    "Not done", and the extra voucher was deleted at once.
+  - The cancel ("empty object") and the delete ("Voucher does not exist") changed nothing.
+- **Fix:**
+  - Vouchers are now named by date (`1-Jul-2026`), type and number.
+  - A failed alter now looks for a voucher carrying its marker and reports
+    "Tally created a NEW voucher… delete it".
+- **Second post: all three done, and the trial balance matches Tally.**
+  - Payment 14 now shows 26,000.
+  - Contra 4 is cancelled.
+  - Journal 5 is gone (Professional Fees: 3 entries, 45,000).
+  - HDFC Bank 4,02,360 = 3,98,360 − 1,000 + 5,000.
+  - Each change took 8–26 s, mostly the sync afterwards.
+- **Note for Tally edits:** voucher numbers can repeat when a type has manual numbering.
+  `change_voucher` asks for the date when the number is not unique.

@@ -132,6 +132,16 @@ func (e *Env) postChange(db *store.DB, id int64, typed string) (string, error) {
 		done = n == 1 && strings.Contains(narr, write.Marker(c.ID))
 	}
 	entry := map[string]any{"action": c.Action, "guid": c.GUID, "before": c.Before, "after": c.After, "reply": res.String(), "company": label.Company}
+	if !done && c.Action == "alter" {
+		// A failed alter can still create a new voucher in Tally: find it by the marker and say so.
+		var typ, num, g string
+		if db.QueryRow(`SELECT type, number, guid FROM vouchers WHERE narration LIKE ? AND guid<>?`, "%"+write.Marker(c.ID)+"%", c.GUID).Scan(&typ, &num, &g) == nil {
+			write.Mark(db.DB, c.ID, "failed", g, "created new voucher instead of altering")
+			entry["action"], entry["stray_guid"] = "alter_failed_created_new", g
+			write.Log(dir, entry)
+			return fmt.Sprintf("Not altered: Tally created a NEW voucher (%s no. %s) instead. Delete it (change_voucher delete), then report this.", typ, num), nil
+		}
+	}
 	if !done {
 		write.Mark(db.DB, c.ID, "failed", "", res.String())
 		entry["action"] = c.Action + "_failed"

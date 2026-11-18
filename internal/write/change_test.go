@@ -13,7 +13,7 @@ func TestChangeXML(t *testing.T) {
 	if len(errs) > 0 || !strings.HasPrefix(c.Word, "DELETE-") {
 		t.Fatal(errs, c.Word)
 	}
-	if x := ChangeXML("TEST MCP", c); !strings.Contains(x, `<VOUCHER DATE="20260701" TAGNAME="GUID" TAGVALUE="g-1" VCHTYPE="Payment" ACTION="Delete"></VOUCHER>`) {
+	if x := ChangeXML("TEST MCP", c); !strings.Contains(x, `<VOUCHER DATE="1-Jul-2026" TAGNAME="Voucher Number" TAGVALUE="14" VCHTYPE="Payment" ACTION="Delete"><DATE>1-Jul-2026</DATE><VOUCHERTYPENAME>Payment</VOUCHERTYPENAME><VOUCHERNUMBER>14</VOUCHERNUMBER></VOUCHER>`) {
 		t.Error(x)
 	}
 	after, _ := FromArgs(map[string]any{"type": "Payment", "date": "2026-07-01", "lines": []any{

@@ -156,14 +156,18 @@ func lines(b *strings.Builder, ls []Line) {
 	}
 }
 
-// ChangeXML builds the alter/cancel/delete request, identifying the voucher by its GUID.
+// ChangeXML builds the alter/cancel/delete request. Tally finds the voucher by its date, type and
+// number (TEST MCP trial 18 Nov 2026: TAGNAME="GUID" is not recognised and an alter by GUID
+// created a new voucher instead).
 func ChangeXML(company string, c Change) string {
-	d := strings.ReplaceAll(c.Before.Date, "-", "")
+	t, _ := time.Parse(time.DateOnly, c.Before.Date)
+	d := t.Format("2-Jan-2006")
 	act := map[string]string{"alter": "Alter", "cancel": "Cancel", "delete": "Delete"}[c.Action]
-	head := fmt.Sprintf(`<TALLYMESSAGE><VOUCHER DATE="%s" TAGNAME="GUID" TAGVALUE="%s" VCHTYPE="%s" ACTION="%s">`,
-		d, esc(c.GUID), esc(c.Before.Type), act)
+	head := fmt.Sprintf(`<TALLYMESSAGE><VOUCHER DATE="%s" TAGNAME="Voucher Number" TAGVALUE="%s" VCHTYPE="%s" ACTION="%s">`,
+		d, esc(c.Before.Number), esc(c.Before.Type), act)
 	if c.Action != "alter" {
-		return envelope(company, "Vouchers", head+"</VOUCHER></TALLYMESSAGE>")
+		return envelope(company, "Vouchers", head+fmt.Sprintf("<DATE>%s</DATE><VOUCHERTYPENAME>%s</VOUCHERTYPENAME><VOUCHERNUMBER>%s</VOUCHERNUMBER></VOUCHER></TALLYMESSAGE>",
+			d, esc(c.Before.Type), esc(c.Before.Number)))
 	}
 	a := *c.After
 	a.ID = c.ID
