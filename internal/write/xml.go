@@ -58,8 +58,12 @@ func VouchersXML(company string, vs []Voucher) string {
 	var b strings.Builder
 	for i := range vs {
 		v := &vs[i]
+		sj := v.Base == "Stock Journal"
 		view := "Accounting Voucher View"
-		if len(v.Items) > 0 {
+		switch {
+		case sj:
+			view = "Consumption Voucher View"
+		case len(v.Items) > 0:
 			view = "Invoice Voucher View"
 		}
 		d := strings.ReplaceAll(v.Date, "-", "")
@@ -76,10 +80,21 @@ func VouchersXML(company string, vs []Voucher) string {
 		if v.Party != "" {
 			fmt.Fprintf(&b, "<PARTYLEDGERNAME>%s</PARTYLEDGERNAME>", esc(v.Party))
 		}
-		if len(v.Items) > 0 {
+		if len(v.Items) > 0 && !sj {
 			b.WriteString("<ISINVOICE>Yes</ISINVOICE>")
 		}
 		for _, it := range v.Items {
+			if sj {
+				// Out: consumption/source (amount +); in: production/destination (amount -).
+				tag := "INVENTORYENTRIESIN.LIST"
+				if it.Out {
+					tag = "INVENTORYENTRIESOUT.LIST"
+				}
+				fmt.Fprintf(&b, "<%s><STOCKITEMNAME>%s</STOCKITEMNAME><ISDEEMEDPOSITIVE>%s</ISDEEMEDPOSITIVE><RATE>%s/%s</RATE><AMOUNT>%s</AMOUNT>"+
+					"<ACTUALQTY>%s %s</ACTUALQTY><BILLEDQTY>%s %s</BILLEDQTY></%s>",
+					tag, esc(it.Item), yn(!it.Out), tallyAmt(abs(it.Rate)), esc(it.Unit), tallyAmt(it.Amount), it.Qty, esc(it.Unit), it.Qty, esc(it.Unit), tag)
+				continue
+			}
 			// Inventory line: amount with the sign of its accounting line (sales Cr +, purchase Dr -).
 			fmt.Fprintf(&b, "<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>%s</STOCKITEMNAME><ISDEEMEDPOSITIVE>%s</ISDEEMEDPOSITIVE>"+
 				"<RATE>%s/%s</RATE><AMOUNT>%s</AMOUNT><ACTUALQTY>%s %s</ACTUALQTY><BILLEDQTY>%s %s</BILLEDQTY>"+

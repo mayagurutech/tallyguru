@@ -28,6 +28,7 @@ type Item struct {
 	Rate   int64  `json:"rate"`
 	Amount int64  `json:"amount"`
 	Ledger string `json:"ledger"`
+	Out    bool   `json:"out,omitempty"` // stock journal: going out
 }
 
 // Voucher is a draft entry.
@@ -118,15 +119,18 @@ func FromArgs(a map[string]any) (Voucher, error) {
 			q, _ = strconv.ParseFloat(strings.TrimSpace(y), 64)
 		}
 		rate, err := Rupees(m["rate"])
-		if err != nil || q <= 0 || rate <= 0 || it.Item == "" || it.Ledger == "" {
-			return v, fmt.Errorf("item %d: give item, qty > 0, rate > 0 and the sales/purchase ledger", i+1)
+		if err != nil || q == 0 || rate <= 0 || it.Item == "" {
+			return v, fmt.Errorf("item %d: give item, qty and rate > 0 (stock journal: qty < 0 for items going out)", i+1)
+		}
+		if q < 0 {
+			it.Out, q = true, -q
 		}
 		it.Qty = strconv.FormatFloat(q, 'f', -1, 64)
 		it.Rate = rate
 		it.Amount = int64(math.Round(q * float64(rate)))
 		v.Items = append(v.Items, it)
 	}
-	if len(v.Lines)+len(v.Items) < 2 && !(len(v.Items) > 0 && len(v.Lines) > 0) {
+	if len(v.Lines)+len(v.Items) < 2 {
 		return v, fmt.Errorf("an entry needs at least two lines")
 	}
 	return v, nil
@@ -252,11 +256,19 @@ func (b *Book) Check(v *Voucher) (errs, warns []string) {
 			errs = append(errs, fmt.Sprintf("ledger %q not found%s", n, b.suggest(n)))
 		}
 	}
+	sj := v.Base == "Stock Journal"
+	if sj {
+		errs = append(errs, b.checkStockJournal(v)...)
+	}
 	for i := range v.Items {
-		n, ok := fix(v.Items[i].Ledger)
-		v.Items[i].Ledger = n
-		if !ok {
-			errs = append(errs, fmt.Sprintf("ledger %q not found%s", n, b.suggest(n)))
+		if !sj {
+			if v.Items[i].Out || v.Items[i].Ledger == "" {
+				errs = append(errs, fmt.Sprintf("item %d: give the sales/purchase ledger and qty > 0", i+1))
+			} else if n, ok := fix(v.Items[i].Ledger); !ok {
+				errs = append(errs, fmt.Sprintf("ledger %q not found%s", n, b.suggest(n)))
+			} else {
+				v.Items[i].Ledger = n
+			}
 		}
 		if u, ok := b.items[v.Items[i].Item]; !ok {
 			errs = append(errs, fmt.Sprintf("stock item %q not found", v.Items[i].Item))
@@ -264,8 +276,12 @@ func (b *Book) Check(v *Voucher) (errs, warns []string) {
 			v.Items[i].Unit = u
 		}
 		// Sign of the item line follows the voucher: sales/credit note Cr, purchase/debit note Dr.
-		switch v.Base {
-		case "Purchase", "Credit Note":
+		switch {
+		case sj && v.Items[i].Out:
+			v.Items[i].Amount = abs(v.Items[i].Amount)
+		case sj:
+			v.Items[i].Amount = -abs(v.Items[i].Amount)
+		case v.Base == "Purchase" || v.Base == "Credit Note":
 			v.Items[i].Amount = -abs(v.Items[i].Amount)
 		default:
 			v.Items[i].Amount = abs(v.Items[i].Amount)
@@ -288,7 +304,7 @@ func (b *Book) Check(v *Voucher) (errs, warns []string) {
 	for _, it := range v.Items {
 		sum += it.Amount
 	}
-	if sum != 0 {
+	if sum != 0 && !sj {
 		errs = append(errs, fmt.Sprintf("debits and credits differ by %s", rs(abs(sum))))
 	}
 	// Date
@@ -538,7 +554,14 @@ func (v *Voucher) Preview() string {
 	}
 	b.WriteString("\n")
 	for _, it := range v.Items {
-		fmt.Fprintf(&b, "  item %s: %s %s × %s = %s (%s)\n", it.Item, it.Qty, it.Unit, rs(it.Rate), rs(it.Amount), it.Ledger)
+		to := it.Ledger
+		if v.Base == "Stock Journal" {
+			to = "in"
+			if it.Out {
+				to = "out"
+			}
+		}
+		fmt.Fprintf(&b, "  item %s: %s %s × %s = %s (%s)\n", it.Item, it.Qty, it.Unit, rs(it.Rate), rs(abs(it.Amount)), to)
 	}
 	var dr int64
 	for _, l := range v.Lines {
@@ -572,4 +595,25 @@ func (v *Voucher) Total() int64 {
 		}
 	}
 	return dr
+}
+
+// checkStockJournal: items only, with at least one going out and one coming in. Values may
+// differ (Tally values the items itself), so they are not required to balance.
+func (b *Book) checkStockJournal(v *Voucher) []string {
+	var errs []string
+	if len(v.Lines) > 0 {
+		errs = append(errs, "a stock journal has stock items only (no ledger lines)")
+	}
+	in, out := 0, 0
+	for _, it := range v.Items {
+		if it.Out {
+			out++
+		} else {
+			in++
+		}
+	}
+	if in == 0 || out == 0 {
+		errs = append(errs, "a stock journal needs items going out (qty < 0) and coming in (qty > 0)")
+	}
+	return errs
 }

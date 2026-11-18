@@ -212,3 +212,37 @@ func TestParseResultAndIDs(t *testing.T) {
 		t.Errorf("rupees %d", p)
 	}
 }
+
+func TestStockJournal(t *testing.T) {
+	db, bk := testBook(t)
+	db.ReplaceVoucherTypes([]tally.VoucherType{{Name: "Stock Journal", Parent: "Stock Journal"}})
+	db.ReplaceStockItems([]tally.StockItem{{Name: "Steel Rod", Unit: "Kg"}, {Name: "Steel Scrap", Unit: "Kg"}})
+	bk, _ = LoadBook(db.DB)
+	a := map[string]any{"type": "Stock Journal", "date": "2026-07-25", "items": []any{
+		map[string]any{"item": "Steel Rod", "qty": -2.0, "rate": 100.0},
+		map[string]any{"item": "Steel Scrap", "qty": 2.0, "rate": 40.0}}}
+	v, err := FromArgs(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs, _ := bk.Check(&v); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	x := VouchersXML("TEST MCP", []Voucher{v})
+	for _, want := range []string{`OBJVIEW="Consumption Voucher View"`,
+		`<INVENTORYENTRIESOUT.LIST><STOCKITEMNAME>Steel Rod</STOCKITEMNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><RATE>100.00/Kg</RATE><AMOUNT>200.00</AMOUNT><ACTUALQTY>2 Kg</ACTUALQTY>`,
+		`<INVENTORYENTRIESIN.LIST><STOCKITEMNAME>Steel Scrap</STOCKITEMNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><RATE>40.00/Kg</RATE><AMOUNT>-80.00</AMOUNT>`} {
+		if !strings.Contains(x, want) {
+			t.Errorf("missing %s\n%s", want, x)
+		}
+	}
+	if strings.Contains(x, "ISINVOICE") {
+		t.Error("stock journal marked as invoice")
+	}
+	// Only items coming in: refused.
+	a["items"] = []any{map[string]any{"item": "Steel Rod", "qty": 2.0, "rate": 100.0}, map[string]any{"item": "Steel Scrap", "qty": 2.0, "rate": 40.0}}
+	v, _ = FromArgs(a)
+	if errs, _ := bk.Check(&v); len(errs) == 0 {
+		t.Error("one-sided stock journal accepted")
+	}
+}

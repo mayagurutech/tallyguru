@@ -1,4 +1,4 @@
-# Phase 5 results (in progress)
+# Phase 5 results (18 Nov 2026)
 
 ## Steps 1–4: voucher entry, draft → preview → post (17 Nov 2026)
 
@@ -134,3 +134,52 @@ decision, 18 Nov 2026). With it switched on, the tool definitions are ~1,663 tok
   - Each change took 8–26 s, mostly the sync afterwards.
 - **Note for Tally edits:** voucher numbers can repeat when a type has manual numbering.
   `change_voucher` asks for the date when the number is not unique.
+
+## Step 8: notes, stock journal, full test run (18 Nov 2026)
+
+- **Credit note** (sales return, Ram Traders) and **debit note** (purchase return, Gupta Suppliers)
+  posted as accounting vouchers.
+- **Stock journal**: items only, qty < 0 going out. The XML uses `INVENTORYENTRIESOUT.LIST` and
+  `INVENTORYENTRIESIN.LIST` (Consumption Voucher View). A journal with nothing going out, or with
+  ledger lines, is refused.
+  - Posted: Steel Rod −2 Kg → Steel Scrap +2 Kg.
+  - Stock after: Rod −12 Kg, Scrap +2 Kg (value −80), as expected.
+- **Batch of 51 journals** (two batches: 50 + 1):
+  - One of them used a ledger that was renamed in Tally behind the server's back (local books kept
+    stale on purpose).
+  - Result: **"Vouchers posted 50 of 51. Not posted: 53. Tally said: Ledger 'Temp Reject Ledger'
+    does not exist!"**, so the rejected voucher is named one by one even inside a partly rejected
+    batch.
+  - The trial balance matches Tally. Time 9.9 s including the sync afterwards, which works out to
+    about 3 minutes per 1,000 vouchers (target: a few minutes).
+- **Wrong inputs refused at draft:**
+  - unknown ledger (with "did you mean");
+  - Dr ≠ Cr;
+  - date before the books begin;
+  - payment without cash or bank;
+  - unknown voucher type;
+  - duplicate party + bill no.;
+  - existing master on create;
+  - bad GSTIN or GSTIN/state mismatch;
+  - one-sided stock journal;
+  - wrong confirmation word;
+  - a change draft sent to `drafts`.
+
+## Phase 5 against its targets
+
+| Target | Result |
+|---|---|
+| All voucher types | Payment, receipt, journal, contra, sales and purchase (accounting and item invoice), credit and debit notes, stock journal: all posted on TEST MCP |
+| Masters | Ledger, group, stock item, unit, cost centre: create and alter posted |
+| Changes | Alter, cancel and delete with before/after and a typed word: all three done |
+| Zero wrong postings | One wrong entry happened: the first alter (by GUID) created a new voucher. The post-check flagged it at once and it was deleted. The method is fixed, and a failed alter now reports any voucher it created. No wrong entry remains |
+| Trial balance after every post | Matched Tally every time |
+| 1,000 vouchers in a few minutes | ~3 min per 1,000, extrapolated from 51 in 9.9 s |
+| RAM | 14–19 MB peak in all write runs |
+| Tool definitions < 1,500 | Accountant with entry and masters ~1,499. With the optional changes module on, ~1,663 (author's choice) |
+
+Open for later phases:
+- altering sales, purchase and notes (stock lines aren't in the local books);
+- cost-centre allocation on voucher lines;
+- bill-wise references on party lines;
+- writes on a live client still need `ALLOW_LIVE_WRITES=1` and the author's go-ahead.

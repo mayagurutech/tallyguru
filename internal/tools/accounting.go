@@ -24,14 +24,14 @@ const idsProp = `"ids":{"type":"string","description":"e.g. 3, 5-7"}`
 func Accounting(e *Env) []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "draft_voucher",
-			Description: "Prepare a voucher (not posted): checks it, returns preview + draft id. lines [{ledger, dr|cr}] in rupees; item invoice adds items.",
+			Description: "Prepare a voucher (not posted): checks it, returns preview + draft id. lines [{ledger, dr|cr}] in rupees; items for item invoice or stock journal (qty<0 = out).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 				`,"type":{"type":"string","description":"Payment, Receipt, Journal, Contra, Sales, Purchase, Credit Note..."}` +
 				`,"date":{"type":"string"},"party":{"type":"string"},"reference":{"type":"string","description":"Bill no."}` +
 				`,"narration":{"type":"string"}` +
 				`,"lines":{"type":"array","items":{"type":"object","properties":{"ledger":{"type":"string"},"dr":{"type":"number"},"cr":{"type":"number"}}}}` +
 				`,"items":{"type":"array","items":{"type":"object","properties":{"item":{"type":"string"},"qty":{"type":"number"},"rate":{"type":"number"},"ledger":{"type":"string"}}}}` +
-				`,"override_duplicate":{"type":"boolean"}},"required":["type","date","lines"]}`),
+				`,"override_duplicate":{"type":"boolean"}},"required":["type","date"]}`),
 			Handler: e.draftVoucher},
 		{Name: "drafts", Description: "Drafts: list (default), discard ids, or post ids to Tally only after the user confirms the preview.",
 			InputSchema: schema(`"action":{"type":"string","enum":["list","post","discard"]}`, idsProp), Handler: e.drafts},
