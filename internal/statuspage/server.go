@@ -45,7 +45,57 @@ func Handler(root, version string, cfg config.Config, c *tally.Client, tok strin
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(Collect(r.Context(), root, version, cfg, c, time.Now()))
+		cur, _ := config.Load(root) // settings may have changed in this page
+		json.NewEncoder(w).Encode(Collect(r.Context(), root, version, cur, tally.NewClient(cur.Host, cur.Port), time.Now()))
+	})
+	mux.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
+		if !ok(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		s, err := LoadSettings(root)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(s)
+	})
+	mux.HandleFunc("/agree", func(w http.ResponseWriter, r *http.Request) {
+		if !post(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		if err := Agree(root, time.Now()); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		fmt.Fprint(w, "ok")
+	})
+	mux.HandleFunc("/save", func(w http.ResponseWriter, r *http.Request) {
+		if !post(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var ch Change
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&ch); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if _, err := Apply(root, ch); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		fmt.Fprint(w, "Saved. Restart your AI app (fully quit Claude Desktop) to load the new features.")
+	})
+	mux.HandleFunc("/checks", func(w http.ResponseWriter, r *http.Request) {
+		if !ok(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		cur, _ := config.Load(root)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(Checks(r.Context(), root, cur, tally.NewClient(cur.Host, cur.Port)))
 	})
 	// Opens the existing mapping review page for one company (needs a valid authorisation).
 	mux.HandleFunc("/review", func(w http.ResponseWriter, r *http.Request) {

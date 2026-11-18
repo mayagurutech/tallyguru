@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tally MCP status</title>
+<title>Tally MCP control panel</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#5d6577;--line:#dde1e8;--acc:#1f6feb;--ok:#1a7f37;--warn:#b35900;--bad:#b42318}
 @media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--ink:#e6e8ec;--mute:#9aa3b2;--line:#2e343e;--acc:#4c8dff;--ok:#3fb950;--warn:#e3a043;--bad:#f47067}}
@@ -23,18 +23,41 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px 16px;margin:6px 0}
 .k{color:var(--mute);font-size:12px}.msg{font-size:13px;color:var(--ok);min-height:1em}
 .err{color:var(--bad)}
+#welcome{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:9;display:none}
+#welcome .card{max-width:760px;margin:24px auto}
+.legal{white-space:pre-wrap;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
+.chk{display:grid;grid-template-columns:22px 1fr;gap:2px 6px;margin:6px 0}
+.fix{font-size:13px;color:var(--mute)}
+.sw{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}
+.sw .t{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap}
+select,input[type=text],input[type=number]{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
 @media(max-width:640px){.hide-s{display:none}}
 </style></head><body>
 <header>
- <div><h1>Tally MCP by Guru: status</h1><div class="sub" id="when">Loading…</div></div>
+ <div><h1>Tally MCP by Guru</h1><div class="sub" id="when">Loading…</div></div>
  <div class="row"><button onclick="load()">Refresh</button><button onclick="finish()">Close</button></div>
 </header>
+<div id="welcome"><div class="card"><h2>Welcome to Tally MCP by Guru</h2>
+ <div class="row"><span class="k">Language</span><select id="wlang"><option value="en">English</option><option value="hi">Hindi (draft)</option></select></div>
+ <h2 style="margin-top:12px">Please read</h2><div class="legal" id="wdis"></div>
+ <h2>Data protection</h2><div class="legal" id="wnot"></div>
+ <h2>Who will use it?</h2><div class="row" id="wroles"></div>
+ <div class="sub" style="margin:6px 0">You can change features later. Writing to Tally stays off until you switch it on, and works only after a preview you confirm.</div>
+ <label class="row"><input type="checkbox" id="wok"> I have read the above and agree.</label>
+ <div class="row" style="margin-top:10px"><button class="pri" onclick="agree()">Continue</button><span class="msg err" id="wmsg"></span></div>
+</div></div>
 <main>
- <section class="card"><h2>Connection</h2><div id="conn"></div></section>
+ <section class="card"><h2>Connection</h2><div id="conn"></div><div id="checks"></div>
+  <div class="row" style="margin-top:6px"><span class="k">Tally host</span><input type="text" id="host" size="12"><span class="k">port</span><input type="number" id="port" style="width:80px"><button onclick="saveConn()">Save</button><button onclick="runChecks()">Check again</button></div><div class="msg" id="cmsg"></div></section>
  <section class="card"><h2>Companies</h2><div id="cos"></div><div class="msg" id="msg"></div></section>
  <section class="card"><h2>Recent Excel files</h2><div id="exp"></div></section>
- <section class="card"><h2>Features</h2><div class="row" id="mods"></div>
-  <div class="sub" style="margin-top:6px">To change features, run setup. This page only shows status; it never changes your books.</div></section>
+ <section class="card"><h2>Features</h2>
+  <div class="row"><span class="k">Role</span><select id="prof" onchange="setProfile()"></select><span class="sub" id="tok"></span></div>
+  <div id="mods" style="margin-top:6px"></div>
+  <div class="sw"><input type="checkbox" id="ro"><div><b>Read-only</b><div class="sub">Hides every tool that writes to Tally.</div></div></div>
+  <div class="sw"><input type="checkbox" id="pm"><div><b>Privacy mode</b><div class="sub">Party names become codes (P001...) in AI answers; Excel keeps real names on this PC.</div></div></div>
+  <div class="sw"><input type="checkbox" id="mk"><div><b>Mask PAN, phone, bank and Aadhaar numbers</b><div class="sub">On by default.</div></div></div>
+  <div class="row" style="margin-top:8px"><button class="pri" onclick="saveFeat()">Save features</button><span class="msg" id="fmsg"></span></div></section>
 </main>
 <script>
 const T=new URLSearchParams(location.search).get('t');
@@ -66,11 +89,45 @@ async function load(){
  $('exp').innerHTML=(s.Exports&&s.Exports.length)?`<table><tr><th>File</th><th class="hide-s">Company</th><th>Saved</th><th class="n hide-s">Size</th></tr>`+
   s.Exports.map(x=>`<tr><td>${esc(x.Name)}</td><td class="hide-s">${esc(x.Company)}</td><td>${esc(x.When)}</td><td class="n hide-s">${Math.max(1,Math.round(x.Size/1024))} KB</td></tr>`).join('')+'</table>'+
   `<div class="sub" style="margin-top:6px">Folder: ${esc(s.ExportDir)}</div>`:'<div class="sub">No Excel files yet.</div>';
- $('mods').innerHTML=(s.Modules||[]).map(m=>`<span class="tag ${m.On&&m.Built?'on':''} ${m.Built?'':'soon'}" title="${esc(m.Name)}">${esc(m.ID)}${m.On?'':' (off)'}${m.Built?'':' · later'}</span>`).join('');
+}
+let S;
+async function settings(){
+ S=await (await fetch('/settings?t='+T)).json();
+ $('wlang').value=S.Language||'en';$('wdis').textContent=S.Disclaimer;$('wnot').textContent=S.Notice;
+ const cur=(S.Profile||'').replace('*','');
+ $('wroles').innerHTML=S.Names.filter(n=>n!=='banker').map(n=>`<label class="tag"><input type="radio" name="wr" value="${n}" ${n===cur?'checked':''}> ${n}</label>`).join('');
+ $('welcome').style.display=S.NeedAgree?'block':'none';
+ $('host').value=S.Host;$('port').value=S.Port;
+ const custom=S.Profile.endsWith('*')||!S.Names.includes(cur);
+ $('prof').innerHTML=S.Names.filter(n=>n!=='banker').map(n=>`<option ${n===cur&&!custom?'selected':''}>${n}</option>`).join('')+(custom?'<option selected value="">custom</option>':'');
+ $('mods').innerHTML=S.Modules.filter(m=>m.Built&&(m.Tokens>0||m.ID==='core')).map(m=>`<label class="sw"><input type="checkbox" data-m="${m.ID}" ${m.On?'checked':''} ${m.ID==='core'?'disabled':''}><div><b>${esc(m.Name)}</b>${m.Write?' <span class="tag">writes to Tally</span>':''}</div><span class="t">~${m.Tokens} tokens</span></label>`).join('');
+ $('ro').checked=S.ReadOnly;$('pm').checked=S.PrivacyMode;$('mk').checked=S.Masking;
+ $('tok').textContent='Tools loaded now: ~'+S.Tokens+' tokens (target under 1,500)';
+}
+async function post(p,body){const r=await fetch(p+'?t='+T,{method:'POST',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return [r.ok,await r.text()]}
+async function agree(){
+ if(!$('wok').checked){$('wmsg').textContent='Please tick the box to agree.';return}
+ const role=(document.querySelector('input[name=wr]:checked')||{}).value;
+ const ch={language:$('wlang').value};if(role)ch.profile=role;
+ let [ok,t]=await post('/save',ch);if(!ok){$('wmsg').textContent=t;return}
+ [ok,t]=await post('/agree');if(!ok){$('wmsg').textContent=t;return}
+ await settings();load();runChecks();
+}
+async function setProfile(){const p=$('prof').value;if(!p)return;const [ok,t]=await post('/save',{profile:p});$('fmsg').textContent=t;$('fmsg').className='msg'+(ok?'':' err');settings()}
+async function saveFeat(){
+ const m={};document.querySelectorAll('[data-m]').forEach(x=>m[x.dataset.m]=x.checked);
+ const [ok,t]=await post('/save',{modules:m,read_only:$('ro').checked,privacy_mode:$('pm').checked,masking:$('mk').checked});
+ $('fmsg').textContent=t;$('fmsg').className='msg'+(ok?'':' err');settings();load();
+}
+async function saveConn(){const [ok,t]=await post('/save',{host:$('host').value,port:+$('port').value});$('cmsg').textContent=ok?'Saved.':t;runChecks();load()}
+async function runChecks(){
+ $('checks').innerHTML='<div class="sub">Checking…</div>';
+ const cs=await (await fetch('/checks?t='+T)).json();
+ $('checks').innerHTML=cs.map(k=>`<div class="chk"><span class="dot ${k.OK?'ok':k.Warn?'warn':'bad'}" style="margin-top:5px"></span><div><b>${esc(k.Name)}</b> <span class="sub">${esc(k.Detail)}</span>${k.Fix&&!k.OK?`<div class="fix">${esc(k.Fix)}</div>`:''}</div></div>`).join('');
 }
 async function review(n,src){const r=await call('/review',{company:n,source:src});$('msg').textContent=r.ok?'The mapping review opens in a new tab.':await r.text()}
 async function folder(n){const r=await call('/folder',{company:n});$('msg').textContent=r.ok?'':await r.text()}
 async function finish(){await call('/finish');document.body.innerHTML='<main><div class="card">Closed. You can close this tab.</div></main>'}
-load();
+settings();load();runChecks();
 </script>
 </body></html>

@@ -130,3 +130,19 @@ changes still need a typed word, as in chat.
 3. Installer: Inno Setup (one setup file, no admin rights).
 4. English only for the first release; Hindi after the beta.
 5. Still open: who does the "install unaided" test.
+
+## 9. Found while building (18 Nov 2026)
+
+- **Microsoft Store Claude redirects files.** Claude Desktop from the Microsoft Store runs in a
+  package that redirects `%LOCALAPPDATA%` and `%APPDATA%` into
+  `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\`. A server started by that app, and anything run
+  from inside it (such as this Claude Code session), uses
+  `…\LocalCache\Local\TallyGuru`, while the same tool started from the Start menu would use the
+  real `%LOCALAPPDATA%\TallyGuru`. These are two different data folders.
+  
+  The installer and panel must use one fixed data folder, for example by passing `-data` in the
+  AI app's server entry and in the shortcut, or by detecting the package folder. Test this on a PC
+  with the Store version.
+- The panel's `doctor` checks look for Claude Desktop's config in both the normal and the Store
+  locations. On the author's PC the tool is connected through Claude Code (`.mcp.json`), so the
+  check reports "not found" for Desktop, which is correct.

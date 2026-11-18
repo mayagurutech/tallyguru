@@ -62,6 +62,12 @@ AI सहायक से उनका लेखा डेटा देख औ�
 	"forget_confirm":  {EN: "Type the company name exactly to confirm: ", HI: "पुष्टि के लिए कंपनी का नाम हूबहू टाइप करें: "},
 	"forget_mismatch": {EN: "name did not match; nothing deleted", HI: "नाम मेल नहीं खाया; कुछ भी नहीं मिटाया गया"},
 	"forget_done":     {EN: "Deleted %s.", HI: "मिटा दिया गया: %s"},
+	"tool_disclaimer": {EN: `Tally MCP by Guru is free software provided "as is" under the MIT licence, without any warranty.
+It assists with accounting, reconciliation, audit checks and reports; it is not professional, tax or legal
+advice. Back up your Tally data before any entry is posted. Check every output yourself. Audit findings need
+the auditor's own judgment and sign-off. You are responsible for your clients' data and their authorisations.
+Not affiliated with or endorsed by Tally Solutions Pvt. Ltd. Tally and TallyPrime are trademarks of Tally
+Solutions Pvt. Ltd.`},
 	"setup_title":     {EN: "Tally MCP by Guru — feature setup", HI: "Tally MCP by Guru — सुविधा सेटअप"},
 	"setup_intro":     {EN: "Every feature is optional. Only what you switch on is loaded into your AI app.", HI: "हर सुविधा वैकल्पिक है। केवल वही AI ऐप में लोड होगा जो आप चालू करेंगे।"},
 	"setup_profile":   {EN: "Choose a role profile (1-4)", HI: "भूमिका चुनें (1-4)"},

@@ -62,6 +62,8 @@ type Config struct {
 	NoAutoRefresh bool `json:"no_auto_refresh,omitempty"`
 	// ExportDir is where Excel files are saved (default: Documents\Tally MCP by Guru).
 	ExportDir string `json:"export_dir,omitempty"`
+	// Agreed records when the disclaimer and DPDP notice were accepted in the control panel.
+	Agreed string `json:"agreed,omitempty"`
 }
 
 // Default is used before setup has run: core only, read-only.

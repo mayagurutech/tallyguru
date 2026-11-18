@@ -29,8 +29,9 @@ Usage: tallyguru [flags] <command>
 Commands:
   serve                run as an MCP server on stdio (what your AI app starts)
   setup                choose role profile and features
-  ui                   open the status page in your browser (connection, companies,
-                       mapping, authorisation, Excel files); this PC only
+  ui                   open the control panel in your browser (setup, connection, companies,
+                       mapping, features); this PC only
+  doctor               check Tally, the data folder and the AI app connection
   ping                check TallyPrime answers on host:port
   companies            list companies open in TallyPrime
   authorise ["<company>"] [-owner | -letter <file> | -email <file>]
@@ -88,6 +89,27 @@ func main() {
 		var cfg config.Config
 		if cfg, err = config.Load(*root); err == nil {
 			err = statuspage.Serve(*root, version, cfg, c, func(s string) { fmt.Println(s) })
+		}
+	case "doctor":
+		var cfg config.Config
+		if cfg, err = config.Load(*root); err == nil {
+			bad := 0
+			for _, k := range statuspage.Checks(ctx, *root, cfg, tally.NewClient(cfg.Host, cfg.Port)) {
+				mark := "OK  "
+				switch {
+				case k.Warn:
+					mark = "NOTE"
+				case !k.OK:
+					mark, bad = "FIX ", bad+1
+				}
+				fmt.Printf("%s %s: %s\n", mark, k.Name, k.Detail)
+				if k.Fix != "" && !k.OK {
+					fmt.Println("     " + k.Fix)
+				}
+			}
+			if bad > 0 {
+				os.Exit(1)
+			}
 		}
 	case "forget":
 		err = runForget(*root, strings.TrimSpace(flag.Arg(1)), store.Source(*source), os.Stdin)
