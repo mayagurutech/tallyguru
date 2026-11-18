@@ -40,8 +40,30 @@ through the Phase 5 draft path (preview, then post by ID).
   the Accountant skill. The AI shows it before reading. The server can't see the file type, so the
   AI states the source.
 
-## 3. Build order
+## 3. Rules memory per client (added 18 Nov 2026)
 
+A small table in each client's own database, so the server remembers the user's decisions.
+
+- **Rule:** narration words, party or stock item → ledger, plus optional GST rate, TDS section and
+  cost centre. Examples: "BANK CHG" → Bank Charges; "Jio" → Telephone Expenses, 18%, no TDS.
+- **Learning:** when the user changes a suggested ledger before posting, the server asks whether to
+  remember it for this client. A rule is never saved without that yes. The user can also add a
+  rule directly.
+- **Order of use (bulk import and bank matching):**
+  1. the client's rules;
+  2. past entries with the same narration words;
+  3. name matching.
+
+  Each suggestion says its source, e.g. "(rule 12)" or "(from 14 past entries)".
+- **Control:** a `rules` tool to list, add, edit and delete rules. Rules stay in that client's
+  encrypted local data, are never shared between clients, and are removed with the client's data.
+- **Safety:** a rule only fills a suggestion. Every entry still goes through the draft checks and
+  the user's confirmation. A rule pointing to a deleted or renamed ledger is shown as broken and
+  not used.
+
+## 4. Build order
+
+0. Rules memory table, the `rules` tool, and the suggestion order, with unit tests.
 1. `draft_vouchers` (bulk) with groups, and a 1,000-voucher test on TEST MCP with timing and RAM.
 2. `bank_match`: page balance checks with unit tests (good page, one wrong line, a gap between pages).
 3. The matching engine with unit tests (exact, ±days, same amount twice, cheque no.).
@@ -49,12 +71,12 @@ through the Phase 5 draft path (preview, then post by ID).
 5. The bank reco report and Excel.
 6. A test on TEST MCP with a made-up statement for HDFC Bank, including deliberate errors.
 
-## 4. Tool budget
+## 5. Tool budget
 
-Two new tools in the `bulk` and `bank` modules. These are separate modules, so the accountant
+Three new tools: `draft_vouchers` (bulk), `bank_match` (bank) and `rules` (loaded with either). These are separate modules, so the accountant
 profile only grows when they are switched on. Measured against 1,500 with each module on.
 
-## 5. Questions for the author
+## 6. Questions for the author
 
 1. Is the ±3 days date window for matching right, or should it be different?
 2. Should bank charges and interest lines (small, repeating) be suggested as entries
