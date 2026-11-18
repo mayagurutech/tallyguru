@@ -146,7 +146,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
 | 4 | Audit: books-only checks from Tally (portal reco moved to skills, see 8b) | Results match manual check on pilots |
 | 5 | Accounting: all vouchers, masters, changes | Tested on dummy company; zero wrong postings |
 | 6 | Bulk import + bank statements | 1,000 vouchers in minutes on 4 GB PC; every statement page balances |
-| 7 | Banker snapshot: done as `run_report name=snapshot` (no separate module; banker skill uses it), 18 Nov 2026 | No personal data in snapshot |
+| 7 | Banker snapshot | No personal data in snapshot |
 | 8 | Packaging: installer, code signing (e.g. SignPath free OSS), README, guides, lawyer review; optional skill layer (one short skill per role profile) | Non-technical user installs unaided; server works fully without the skills |
 | 9 | Public beta with outside CAs, then GitHub release | Beta issues fixed |
 
