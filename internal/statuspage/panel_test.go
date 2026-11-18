@@ -62,3 +62,32 @@ func TestPanelNeedsKeyAndPost(t *testing.T) {
 	}
 	_ = http.MethodPost
 }
+
+func TestLiveWritesSwitch(t *testing.T) {
+	root := t.TempDir()
+	h := Handler(root, "test", config.Default(), nil, "k", make(chan struct{}), func(string) {})
+	do := func(path, body string) int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		return w.Code
+	}
+	if c := do("/livewrites?t=k", `{"Company":"Advancetech Solution","On":true,"Typed":"yes"}`); c != 400 {
+		t.Errorf("wrong word accepted: %d", c)
+	}
+	if c := do("/livewrites?t=k", `{"Company":"TEST MCP","On":true,"Typed":"ALLOW WRITES"}`); c != 400 {
+		t.Errorf("TEST MCP switch accepted: %d", c)
+	}
+	if c := do("/livewrites?t=k", `{"Company":"Advancetech Solution","On":true,"Typed":"ALLOW WRITES"}`); c != 200 {
+		t.Fatalf("switch on failed: %d", c)
+	}
+	if c, _ := config.Load(root); len(c.LiveWrites) != 1 {
+		t.Errorf("not saved: %v", c.LiveWrites)
+	}
+	do("/livewrites?t=k", `{"Company":"Advancetech Solution","On":false}`)
+	if c, _ := config.Load(root); len(c.LiveWrites) != 0 {
+		t.Errorf("not switched off: %v", c.LiveWrites)
+	}
+	if c := do("/act?t=k", `{"Company":"TEST MCP","Tool":"draft_voucher"}`); c != 400 {
+		t.Errorf("panel reached a tool outside its list: %d", c)
+	}
+}

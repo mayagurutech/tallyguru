@@ -131,14 +131,11 @@ func (e *Env) listDrafts(a map[string]any) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		ds, err := write.Load(db.DB, ids)
+		n, err := write.Discard(db.DB, ids) // any kind, change drafts too: discarding posts nothing
 		if err != nil {
 			return "", err
 		}
-		for _, d := range ds {
-			write.Mark(db.DB, d.ID, "discarded", "", "")
-		}
-		return fmt.Sprintf("Discarded %d draft(s).", len(ds)), nil
+		return fmt.Sprintf("Discarded %d draft(s).", n), nil
 	}
 	ds, err := write.Pending(db.DB)
 	if err != nil {

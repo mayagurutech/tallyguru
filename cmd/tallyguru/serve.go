@@ -26,6 +26,7 @@ func buildServer(root string) (*mcp.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	config.SetLiveWrites(cfg.LiveWrites)
 	env := &tools.Env{Root: root, Cfg: cfg, Box: box, Now: time.Now, Tally: tally.NewClient(cfg.Host, cfg.Port)}
 	s := &mcp.Server{Name: "tally-mcp-by-guru", Version: version,
 		Instructions: i18n.T(i18n.Of(cfg.Language), "ai_instructions")}

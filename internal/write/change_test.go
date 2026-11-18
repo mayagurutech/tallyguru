@@ -38,3 +38,20 @@ func TestChangeXML(t *testing.T) {
 		t.Error("sales alter allowed")
 	}
 }
+
+func TestDiscardChangeDraft(t *testing.T) {
+	db, bk := testBook(t)
+	c, _, _ := bk.NewChange("cancel", Voucher{Type: "Payment", Base: "Payment", Number: "1", Date: "2026-07-01"}, "g", nil)
+	if err := SaveChange(db.DB, &c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(db.DB, []int64{c.ID}); err == nil {
+		t.Error("a change draft must not load as a postable draft")
+	}
+	if n, err := Discard(db.DB, []int64{c.ID}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := LoadChange(db.DB, c.ID); err == nil {
+		t.Error("discarded change still waiting")
+	}
+}

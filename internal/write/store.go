@@ -198,3 +198,71 @@ func GroupIDs(db *sql.DB, grp string) ([]int64, error) {
 	}
 	return out, nil
 }
+
+// WaitItem is one waiting draft for the control panel.
+type WaitItem struct {
+	ID          int64
+	Kind, Group string // voucher | master | change
+	Date, Title string
+	Preview     string
+	Amount      int64
+}
+
+// Waiting lists every waiting draft (vouchers, masters and changes) with its preview.
+func Waiting(db *sql.DB) ([]WaitItem, error) {
+	db.Exec(Schema)
+	db.Exec(`ALTER TABLE drafts ADD COLUMN grp TEXT NOT NULL DEFAULT ''`)
+	rows, err := db.Query(`SELECT id, kind, body, grp FROM drafts WHERE status='draft' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WaitItem
+	for rows.Next() {
+		var it WaitItem
+		var body string
+		rows.Scan(&it.ID, &it.Kind, &body, &it.Group)
+		switch it.Kind {
+		case "change":
+			var c Change
+			if json.Unmarshal([]byte(body), &c) != nil {
+				continue
+			}
+			c.ID = it.ID
+			it.Date, it.Title, it.Preview = c.Before.Date, strings.ToUpper(c.Action)+" "+c.Before.Type+" "+c.Before.Number, c.Preview()
+			// The word is shown in the preview text; the panel asks the user to type it.
+		case "master":
+			var m Master
+			if json.Unmarshal([]byte(body), &m) != nil {
+				continue
+			}
+			it.Title, it.Preview = strings.ReplaceAll(m.Kind, "_", " ")+" "+m.Name, m.Preview()
+		default:
+			var v Voucher
+			if json.Unmarshal([]byte(body), &v) != nil {
+				continue
+			}
+			it.Date, it.Title, it.Preview, it.Amount = v.Date, v.Type+" "+v.Party, v.Preview(), v.Total()
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+// Discard drops waiting drafts of any kind (vouchers, masters, changes).
+func Discard(db *sql.DB, ids []int64) (int, error) {
+	db.Exec(Schema)
+	n := 0
+	for _, id := range ids {
+		var status string
+		if err := db.QueryRow(`SELECT status FROM drafts WHERE id=?`, id).Scan(&status); err != nil {
+			return n, fmt.Errorf("draft %d not found", id)
+		}
+		if status != "draft" {
+			return n, fmt.Errorf("draft %d is already %s", id, status)
+		}
+		Mark(db, id, "discarded", "", "")
+		n++
+	}
+	return n, nil
+}

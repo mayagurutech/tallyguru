@@ -67,6 +67,16 @@ select,input[type=text],input[type=number]{font:inherit;font-size:13px;padding:4
   <div class="msg" id="amsg"></div></section>
  <section class="card" id="jobcard" style="display:none"><h2>Sync</h2><pre class="legal" id="joblog" style="max-height:240px;overflow:auto"></pre></section>
  <section class="card"><h2>Companies</h2><div id="cos"></div><div class="msg" id="msg"></div></section>
+ <section class="card" id="wcard" style="display:none"><h2 id="wtitle">Drafts and writes</h2>
+  <div id="wlive"></div>
+  <h2 style="margin-top:10px">Waiting drafts</h2><div id="wlist"></div>
+  <div class="msg" id="wmsg2"></div>
+  <h2 style="margin-top:10px">Remembered rules</h2><pre class="legal" id="rlist"></pre>
+  <div class="row"><span class="k">Words</span><input type="text" id="rmatch" size="18"><span class="k">ledger</span><input type="text" id="rledger" size="22"><button onclick="ruleAdd()">Add rule</button>
+   <span class="k">Rule id</span><input type="number" id="rid" style="width:70px"><button onclick="ruleDel()">Delete rule</button></div>
+  <div class="msg" id="rmsg"></div>
+  <h2 style="margin-top:10px">Write log (latest first)</h2><div id="wlog"></div></section>
+ <section class="card"><h2>Updates</h2><div class="row"><button onclick="checkUpdate()">Check for a new version</button><span class="sub">Reads only the public release page on GitHub; nothing about you or your books is sent.</span></div><div class="msg" id="umsg"></div></section>
  <section class="card"><h2>Recent Excel files</h2><div id="exp"></div></section>
  <section class="card"><h2>Features</h2>
   <div class="row"><span class="k">Role</span><select id="prof" onchange="setProfile()"></select><span class="sub" id="tok"></span></div>
@@ -102,7 +112,7 @@ async function load(){
   ${co.TBDetail?`<div class="sub err">${esc(co.TBDetail)}</div>`:''}
   ${maps?`<table><tr><th>Ledger mapping</th><th>Tags</th><th>Decided from books</th><th>Set by you</th><th>Need you</th></tr>${maps}</table>`:'<div class="sub">Mapping not run yet.</div>'}
   <div class="row" style="margin-top:8px">${co.AuthOK?`<button class="${co.NeedUser?'pri':''}" onclick="review('${esc(co.Name)}','${esc(co.Source)}')">${co.NeedUser?'Answer '+co.NeedUser+' mapping question'+(co.NeedUser>1?'s':''):'Review mapping'}</button>`:''}
-   <button onclick="sync('${esc(co.Name)}','${esc(co.Source)}',false)">Sync now</button><button onclick="sync('${esc(co.Name)}','${esc(co.Source)}',true)">Full re-check</button><button onclick="folder('${esc(co.Name)}')">Open Excel folder</button><button onclick="forget('${esc(co.Name)}','${esc(co.Source)}')">Delete local data</button></div></div>`}).join('')||'<div class="sub">No company synced yet.</div>';
+   <button onclick="sync('${esc(co.Name)}','${esc(co.Source)}',false)">Sync now</button><button onclick="sync('${esc(co.Name)}','${esc(co.Source)}',true)">Full re-check</button><button onclick="folder('${esc(co.Name)}')">Open Excel folder</button><button onclick="writes('${esc(co.Name)}','${esc(co.Source)}')">Drafts and writes</button><button onclick="forget('${esc(co.Name)}','${esc(co.Source)}')">Delete local data</button></div></div>`}).join('')||'<div class="sub">No company synced yet.</div>';
  $('exp').innerHTML=(s.Exports&&s.Exports.length)?`<table><tr><th>File</th><th class="hide-s">Company</th><th>Saved</th><th class="n hide-s">Size</th></tr>`+
   s.Exports.map(x=>`<tr><td>${esc(x.Name)}</td><td class="hide-s">${esc(x.Company)}</td><td>${esc(x.When)}</td><td class="n hide-s">${Math.max(1,Math.round(x.Size/1024))} KB</td></tr>`).join('')+'</table>'+
   `<div class="sub" style="margin-top:6px">Folder: ${esc(s.ExportDir)}</div>`:'<div class="sub">No Excel files yet.</div>';
@@ -206,6 +216,45 @@ function forget(co,src){
   $('msg').textContent=t;$('msg').className='msg'+(ok?'':' err');load();
  };
 }
+let W={co:'',src:''};
+async function act(tool,args){return post('/act',{Company:W.co,Source:W.src,Tool:tool,Args:args})}
+async function writes(co,src){
+ W={co,src};$('wcard').style.display='block';$('wtitle').textContent='Drafts and writes: '+co;
+ const r=await fetch('/drafts?t='+T+'&company='+encodeURIComponent(co)+'&source='+encodeURIComponent(src));
+ if(!r.ok){$('wlist').textContent=await r.text();return}
+ const d=await r.json();
+ $('wlive').innerHTML=d.Test?'<div class="sub">TEST MCP: writes always allowed (test company).</div>':
+  d.Writable?`<div class="row"><span class="dot warn"></span><b>Writes to Tally are ON for this company.</b><button id="lwoff">Switch off</button></div>`:
+  `<div class="row"><span class="dot ok"></span>Writes to Tally are off for this company. To allow: type <b>${esc('ALLOW WRITES')}</b> <input type="text" id="lwword" size="14"><button id="lwon">Allow writes</button></div><div class="sub">Take a Tally backup (Alt+Y) first. Every entry still needs its preview confirmed.</div>`;
+ if($('lwoff'))$('lwoff').onclick=()=>liveSet(false,'');
+ if($('lwon'))$('lwon').onclick=()=>liveSet(true,$('lwword').value);
+ const items=d.Items||[];
+ const groups=[...new Set(items.filter(i=>i.Group).map(i=>i.Group))];
+ $('wlist').innerHTML=items.length?groups.map(g=>`<div class="row" style="margin:4px 0"><span class="tag">${esc(g)}</span><span class="sub">${items.filter(i=>i.Group===g).length} drafts</span><button data-g="${esc(g)}" data-a="post">Post group</button><button data-g="${esc(g)}" data-a="discard">Discard group</button></div>`).join('')+
+  items.map(i=>`<details class="co"><summary><b>#${i.ID}</b> ${esc(i.Kind)} · ${esc(i.Title)} ${i.Date?'· '+esc(i.Date):''} ${i.Amount?'· '+(i.Amount/100).toLocaleString('en-IN',{minimumFractionDigits:2}):''}</summary><pre class="legal">${esc(i.Preview)}</pre>`+
+  (i.Kind==='change'?`<div class="row">Type the word shown above: <input type="text" id="cw${i.ID}" size="14"><button class="pri" data-c="${i.ID}">Post change</button><button data-d="${i.ID}">Discard</button></div>`:
+  `<div class="row"><button class="pri" data-p="${i.ID}">Post to Tally</button><button data-d="${i.ID}">Discard</button></div>`)+'</details>').join(''):'<div class="sub">No drafts waiting.</div>';
+ $('wlist').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>run('drafts',{action:'post',ids:b.dataset.p}));
+ $('wlist').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>run('drafts',{action:'discard',ids:b.dataset.d}));
+ $('wlist').querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>run('drafts',{action:b.dataset.a,ids:'group:'+b.dataset.g}));
+ $('wlist').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>run('change',{draft_id:+b.dataset.c,confirm:$('cw'+b.dataset.c).value}));
+ $('wlog').innerHTML=(d.Log&&d.Log.length)?'<table><tr><th>When</th><th>Action</th><th>What</th></tr>'+d.Log.map(l=>`<tr><td>${esc(l.Time.replace('T',' ').slice(0,16))}</td><td>${esc(l.Action)}</td><td>${esc(l.What)}</td></tr>`).join('')+'</table>':'<div class="sub">No writes yet.</div>';
+ rules();
+}
+async function run(tool,args){
+ $('wmsg2').className='msg';$('wmsg2').textContent='Working… (posting re-syncs the books)';
+ const [ok,t]=await act(tool,args);
+ $('wmsg2').textContent=t;$('wmsg2').className='msg'+(ok&&!/^Not |Nothing posted/.test(t)?'':' err');
+ writes(W.co,W.src);load();
+}
+async function liveSet(on,typed){
+ const [ok,t]=await post('/livewrites',{Company:W.co,On:on,Typed:typed});
+ $('wmsg2').textContent=t;$('wmsg2').className='msg'+(ok?'':' err');writes(W.co,W.src);
+}
+async function rules(){const [ok,t]=await act('rules',{action:'list'});$('rlist').textContent=t}
+async function ruleAdd(){const [ok,t]=await act('rules',{action:'add',match:$('rmatch').value,ledger:$('rledger').value});$('rmsg').textContent=t;$('rmsg').className='msg'+(ok?'':' err');rules()}
+async function ruleDel(){const [ok,t]=await act('rules',{action:'delete',id:+$('rid').value});$('rmsg').textContent=t;$('rmsg').className='msg'+(ok?'':' err');rules()}
+async function checkUpdate(){$('umsg').textContent='Checking…';const r=await fetch('/update?t='+T,{method:'POST'});$('umsg').textContent=await r.text()}
 settings();load();runChecks();aiLoad();loadOpen();authText();
 </script>
 </body></html>

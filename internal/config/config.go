@@ -64,6 +64,8 @@ type Config struct {
 	ExportDir string `json:"export_dir,omitempty"`
 	// Agreed records when the disclaimer and DPDP notice were accepted in the control panel.
 	Agreed string `json:"agreed,omitempty"`
+	// LiveWrites are companies (other than TEST MCP) the user allowed writes to, in the panel.
+	LiveWrites []string `json:"live_writes,omitempty"`
 }
 
 // Default is used before setup has run: core only, read-only.
