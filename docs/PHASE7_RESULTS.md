@@ -22,4 +22,5 @@ bank's own format and drawing-power working from it.
   workbook against all **219** party, loan and capital ledger names found **0**, and 0 PAN-like
   strings.
 
-**Tool definitions:** the `run_report` wording was trimmed so the snapshot adds nothing overall. Owner ~753 tokens; accountant default ~1,498.
+**Tool definitions:** the owner profile went from ~754 to ~763 tokens (one enum value and a few
+words on `run_report`).
