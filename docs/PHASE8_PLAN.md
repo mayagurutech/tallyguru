@@ -120,3 +120,13 @@ changes still need a typed word, as in chat.
    view only, with posting kept in the AI chat?
 5. Should the panel start with Windows and keep running, or open only when the user opens it
    (today's rule; recommended)?
+
+## 8. Decisions (18 Nov 2026, author)
+
+1. Drafts can be posted or discarded from the control panel, with the same checks and the typed
+   word for changes.
+2. The panel runs only when opened (Start-menu shortcut) and stops when closed. Nothing runs in the
+   background.
+3. Installer: Inno Setup (one setup file, no admin rights).
+4. English only for the first release; Hindi after the beta.
+5. Still open: who does the "install unaided" test.
