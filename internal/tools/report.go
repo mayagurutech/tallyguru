@@ -14,9 +14,9 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: mis (owner's one-page summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today), daybook (type: voucher type; default latest month), snapshot (banker Excel, no personal data). " +
+		Description: "Financial reports. name: mis (owner summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today), daybook (type: voucher type; default latest month), snapshot (banker Excel). " +
 			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
-			"layout: tally (default) or schedule3. group: list ledgers of one group. excel: full detail to an Excel file on this PC (daybook, ageing).",
+			"layout: tally (default) or schedule3. group: list ledgers of one group. excel: full detail to Excel on this PC.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing","daybook","snapshot"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
 			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"type":{"type":"string"},"excel":{"type":"boolean"},"top":{"type":"integer"}},"required":["name"]}`),
