@@ -125,6 +125,7 @@ func Handler(root, version string, cfg config.Config, c *tally.Client, tok strin
 		exec.Command("explorer", d).Start()
 		fmt.Fprint(w, "ok")
 	})
+	addCompanyRoutes(mux, root, ok, post)
 	mux.HandleFunc("/finish", func(w http.ResponseWriter, r *http.Request) {
 		if post(r) {
 			fmt.Fprint(w, "ok")
