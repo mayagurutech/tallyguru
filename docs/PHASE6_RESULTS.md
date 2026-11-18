@@ -1,4 +1,4 @@
-# Phase 6 results (18 Nov 2026)
+# Phase 6 results (closed 18 Nov 2026)
 
 The server still reads only Tally. The AI reads the files and sends rows through three new tools:
 `draft_vouchers`, `bank_match` and `rules`. All three are in modules that are **off by default**
@@ -50,7 +50,7 @@ The server still reads only Tally. The AI reads the files and sends rows through
 | Two good pages, then match | Rent and Ram Traders matched. Shyam receipt drafted (name match). Bank charges held for the user. Reco ties at 4,13,570 |
 | Post the suggested receipt, match again | 3 matched; the reco still ties |
 | Rule "bank charges" → Office Expenses | Next run drafted the charges with "(rule 1)" |
-| Excel | `Bank reco HDFC Bank 2026-07-31 ….xlsx` written (not yet opened by the author) |
+| Excel | `Bank reco HDFC Bank 2026-07-31 ….xlsx` written; opened by the author: fine |
 
 Unit tests:
 - page checks: good page, wrong running balance, wrong closing, gap between pages;
@@ -74,7 +74,6 @@ accountant profile may go over. The author accepted this on 18 Nov 2026: optiona
 
 ## Open
 
-- The author is to open the bank reco Excel.
 - Reading a real bank statement (PDF and scan) through the AI on a live client needs
   `ALLOW_LIVE_WRITES` only for posting. Matching alone writes nothing to Tally.
 - Not done: cheque-number column matching against Tally's own instrument numbers (not synced),
