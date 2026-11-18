@@ -68,8 +68,9 @@ Unit tests:
 | + bulk + bank + rules | ~1,987 |
 | Bookkeeper (core, accounting, bulk, bank, rules) | ~1,312 |
 
-The 1,500 target holds for every default profile. With every write module switched on, the
-accountant profile goes over. A decision is needed (see below).
+The 1,500 target holds for every default profile. With extra write modules switched on, the
+accountant profile may go over. The author accepted this on 18 Nov 2026: optional modules may exceed
+1,500 while on.
 
 ## Open
 
