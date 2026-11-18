@@ -32,12 +32,12 @@ var Modules = []Module{
 }
 
 // CurrentPhase is the latest phase built; later modules can be chosen but load nothing yet.
-const CurrentPhase = 5
+const CurrentPhase = 6
 
 // Profiles are presets of modules; the user can adjust afterwards.
 var Profiles = map[string][]string{
 	"owner":      {"core", "reports"},
-	"accountant": {"core", "mapping", "reports", "gst", "tds", "accounting", "masters", "bulk", "bank"}, // changes: off by default, switch on when needed,
+	"accountant": {"core", "mapping", "reports", "gst", "tds", "accounting", "masters"}, // changes, bulk, bank: off by default (token budget)
 	"auditor":    {"core", "mapping", "reports", "audit", "gst", "tds"},
 	"banker":     {"banker"},
 }

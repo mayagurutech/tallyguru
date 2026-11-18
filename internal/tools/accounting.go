@@ -342,6 +342,22 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 func PostTools(e *Env) []mcp.Tool { return Accounting(e)[1:] }
 
 func (e *Env) drafts(a map[string]any) (string, error) {
+	if g, ok := strings.CutPrefix(str(a, "ids"), "group:"); ok {
+		db, err := e.openWrite(a)
+		if err != nil {
+			return "", err
+		}
+		ids, err := write.GroupIDs(db.DB, strings.TrimSpace(g))
+		db.Close()
+		if err != nil {
+			return "", err
+		}
+		var s []string
+		for _, id := range ids {
+			s = append(s, fmt.Sprint(id))
+		}
+		a["ids"] = strings.Join(s, ",")
+	}
 	switch str(a, "action") {
 	case "post":
 		return e.postDrafts(a)

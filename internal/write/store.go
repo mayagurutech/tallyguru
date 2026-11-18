@@ -172,3 +172,29 @@ func IDs(v any) ([]int64, error) {
 	}
 	return out, nil
 }
+
+// SetGroup labels a draft with an import group (e.g. "Sales Oct 2026").
+func SetGroup(db *sql.DB, id int64, grp string) {
+	db.Exec(`ALTER TABLE drafts ADD COLUMN grp TEXT NOT NULL DEFAULT ''`) // no-op error once added
+	db.Exec(`UPDATE drafts SET grp=? WHERE id=?`, grp, id)
+}
+
+// GroupIDs returns waiting drafts of a group.
+func GroupIDs(db *sql.DB, grp string) ([]int64, error) {
+	db.Exec(`ALTER TABLE drafts ADD COLUMN grp TEXT NOT NULL DEFAULT ''`)
+	rows, err := db.Query(`SELECT id FROM drafts WHERE status='draft' AND kind<>'change' AND lower(grp)=lower(?) ORDER BY id`, grp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no waiting drafts in group %q", grp)
+	}
+	return out, nil
+}

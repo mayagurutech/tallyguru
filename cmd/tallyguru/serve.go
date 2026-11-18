@@ -60,6 +60,18 @@ func buildServer(root string) (*mcp.Server, error) {
 		}
 		s.Add(tools.Masters(env)...)
 	}
+	if cfg.Enabled("bulk") || cfg.Enabled("bank") {
+		if !cfg.Enabled("accounting") && !cfg.Enabled("masters") {
+			s.Add(tools.PostTools(env)...)
+		}
+		if cfg.Enabled("bulk") {
+			s.Add(tools.Bulk(env)...)
+		}
+		if cfg.Enabled("bank") {
+			s.Add(tools.Bank(env)...)
+		}
+		s.Add(tools.Rules(env)...)
+	}
 	// Later phases register their modules here, each behind cfg.Enabled(id).
 	return s, nil
 }

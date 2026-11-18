@@ -28,6 +28,8 @@ func TestProfileToolSize(t *testing.T) {
 		{"auditor (core + mapping + reports + audit)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Audit(e))}},
 		{"accountant with entry (core + mapping + reports + accounting + masters)", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Accounting(e)), mustJSON(Masters(e))}},
 		{"accountant with changes switched on", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Accounting(e)), mustJSON(Masters(e)), mustJSON(Changes(e))}},
+		{"accountant with bulk and bank switched on", [][]byte{mustJSON(Core(e)), mustJSON(Mapping(e)), mustJSON(Reports(e)), mustJSON(Accounting(e)), mustJSON(Masters(e)), mustJSON(Bulk(e)), mustJSON(Bank(e)), mustJSON(Rules(e))}},
+		{"bookkeeper: core + accounting + bulk + bank (no mapping, reports, masters)", [][]byte{mustJSON(Core(e)), mustJSON(Accounting(e)), mustJSON(Bulk(e)), mustJSON(Bank(e)), mustJSON(Rules(e))}},
 	} {
 		n := 0
 		for _, b := range p.mods {

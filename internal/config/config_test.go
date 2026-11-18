@@ -12,7 +12,7 @@ func TestProfiles(t *testing.T) {
 	}
 	// Phase 5: write modules load for the accountant (not read-only). Bulk and bank wait for Phase 6.
 	if got := a.EnabledList(); !reflect.DeepEqual(got, []string{"accounting", "core", "gst", "mapping", "masters", "reports", "tds"}) {
-		t.Errorf("phase 5 accountant enabled = %v", got)
+		t.Errorf("accountant enabled = %v", got)
 	}
 	for _, p := range []string{"owner", "auditor", "banker"} {
 		c, _ := FromProfile(p)
