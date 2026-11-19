@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mayagurutech/tallyguru/internal/auth"
-	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/mapping"
 	"github.com/mayagurutech/tallyguru/internal/review"
@@ -22,9 +21,6 @@ func runMapping(root string, args []string, src store.Source) error {
 		return fmt.Errorf(`usage: tallyguru mapping review|status|export|import "<company>" [file.csv]`)
 	}
 	cmd, name := args[0], strings.TrimSpace(args[1])
-	if err := config.CheckCompany(name); err != nil {
-		return err
-	}
 	var l *store.Label
 	ls, err := store.List(root)
 	if err != nil {

@@ -186,9 +186,6 @@ func (e *Env) open(a map[string]any, needTB bool) (*store.DB, error) {
 		return nil, fmt.Errorf("say which company: %s", strings.Join(names, "; "))
 	}
 	l := hits[0]
-	if err := config.CheckCompany(l.Company); err != nil {
-		return nil, err
-	}
 	if _, err := (auth.Store{Dir: l.Dir(e.Root), Box: e.Box}).Valid(l.Company, e.Now()); err != nil {
 		return nil, err
 	}

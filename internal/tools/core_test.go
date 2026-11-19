@@ -18,7 +18,6 @@ import (
 var now = time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 
 func env(t *testing.T) (*Env, *store.DB) {
-	t.Setenv("ALLOW_LIVE", "")
 	root := t.TempDir()
 	box, _ := crypt.New(bytes.Repeat([]byte{3}, 32))
 	l := store.Label{Company: "TEST MCP", Source: store.Live}
@@ -150,15 +149,6 @@ func TestBillAgeing(t *testing.T) {
 	e.Cfg.PrivacyMode = true
 	if out, _ = e.outstanding(map[string]any{"kind": "receivable"}); strings.Contains(out, "Ram") {
 		t.Fatalf("privacy mode leaked party in bills:\n%s", out)
-	}
-}
-
-func TestOtherCompanyRefusedInDev(t *testing.T) {
-	e, _ := env(t)
-	db2, _ := store.Open(e.Root, store.Label{Company: "Real Client", Source: store.Backup})
-	db2.Close()
-	if _, err := e.syncStatus(map[string]any{"company": "real client"}); err == nil || !strings.Contains(err.Error(), "refused") {
-		t.Fatalf("live company must be refused without ALLOW_LIVE, got %v", err)
 	}
 }
 

@@ -143,9 +143,6 @@ func (j *Jobs) View() JobView {
 
 // Start begins a sync in the background (same safe chunked sync as the CLI).
 func (j *Jobs) Start(root string, c *tally.Client, company string, src store.Source, full bool) error {
-	if err := config.CheckCompany(company); err != nil {
-		return err
-	}
 	j.mu.Lock()
 	if j.running {
 		j.mu.Unlock()
@@ -254,7 +251,7 @@ func PlanClaude(root string) (ClaudePlan, error) {
 		nb, _ := json.Marshal([]any{cmd, args})
 		p.Already = string(ob) == string(nb)
 		if env, ok := old["env"]; ok {
-			entry["env"] = env // keep the user's own settings (e.g. ALLOW_LIVE)
+			entry["env"] = env // keep the user's own settings
 		}
 	}
 	servers[ServerName] = entry

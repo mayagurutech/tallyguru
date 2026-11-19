@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/mayagurutech/tallyguru/internal/auth"
-	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/sync"
@@ -66,9 +65,6 @@ func Run(ctx context.Context, c *tally.Client, j Job) (Result, error) {
 	}
 	if j.Source != store.Live && j.Source != store.Backup {
 		return res, fmt.Errorf("source must be live or backup")
-	}
-	if err := config.CheckCompany(j.Company); err != nil {
-		return res, err
 	}
 	cs, err := Companies(ctx, c)
 	if err != nil {

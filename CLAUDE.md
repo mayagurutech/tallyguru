@@ -94,7 +94,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
 - Every entry gets a remark "Posted via Tally MCP by Guru" (traceable in Tally edit log).
 - Audit log (JSON lines) of every write; reversal by ID.
 - Read-only switch hides all write tools (like Dhananjay's BLOCK_WRITE).
-- Development/testing ONLY on dummy company "TEST MCP". Refuse other companies unless ALLOW_LIVE=1.
+- Write tests ONLY on dummy company "TEST MCP"; writes to any other company stay off until the user switches them on for it. Reading any company is allowed (read lock removed by the author, 19 Nov 2026).
 
 ## 7. Privacy and authorisation (DPDP Act, 2023)
 

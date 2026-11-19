@@ -26,7 +26,6 @@ type Status struct {
 	Version   string
 	Tally     Conn
 	ReadOnly  bool
-	AllowLive bool
 	Language  string
 	Modules   []Module
 	Companies []Company
@@ -78,7 +77,7 @@ type Export struct {
 
 // Collect gathers the status. It may contact Tally once (a ping), nothing else.
 func Collect(ctx context.Context, root, version string, cfg config.Config, c *tally.Client, now time.Time) Status {
-	s := Status{Version: version, ReadOnly: cfg.ReadOnly, AllowLive: config.AllowLive(), Language: cfg.Language,
+	s := Status{Version: version, ReadOnly: cfg.ReadOnly, Language: cfg.Language,
 		ExportDir: cfg.ExportBase(), Checked: now.Format("02-01-2006 15:04:05")}
 	for _, m := range config.Modules {
 		s.Modules = append(s.Modules, Module{m.ID, m.Name, cfg.Modules[m.ID], m.Phase <= config.CurrentPhase})

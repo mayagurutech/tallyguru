@@ -141,9 +141,6 @@ func Handler(root, version string, cfg config.Config, c *tally.Client, tok strin
 }
 
 func openReview(root, company string, src store.Source, out func(string)) error {
-	if err := config.CheckCompany(company); err != nil {
-		return err
-	}
 	ls, err := store.List(root)
 	if err != nil {
 		return err
