@@ -1,4 +1,4 @@
-; Inno Setup script for Tally MCP by Guru (build with Inno Setup 6: ISCC packaging\tallyguru.iss).
+; Inno Setup script for Tally MCP by Guru (build with Inno Setup 7.1.1 or later: ISCC packaging\tallyguru.iss).
 ; Per-user install, no admin rights. The data folder is outside AppData (%USERPROFILE%\TallyGuru)
 ; and set in TALLYGURU_DATA, because the Microsoft Store Claude app redirects AppData: the AI
 ; app, the control panel and the command line must all use one folder.
