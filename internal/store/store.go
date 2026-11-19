@@ -41,7 +41,13 @@ func (l Label) Dir(root string) string {
 }
 
 // DefaultRoot is %LOCALAPPDATA%\TallyGuru.
+// DefaultRoot is the data folder: TALLYGURU_DATA if set (the installer sets it, so the AI app,
+// the control panel and the command line share one folder; the Microsoft Store Claude app
+// redirects AppData), else %LOCALAPPDATA%TallyGuru.
 func DefaultRoot() string {
+	if d := os.Getenv("TALLYGURU_DATA"); d != "" {
+		return d
+	}
 	if d, err := os.UserCacheDir(); err == nil { // LOCALAPPDATA on Windows
 		return filepath.Join(d, "TallyGuru")
 	}
