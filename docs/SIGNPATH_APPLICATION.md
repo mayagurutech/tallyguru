@@ -1,6 +1,8 @@
 # SignPath Foundation application (free code signing)
 
-Form: https://signpath.org/apply (it has a CAPTCHA, so fill it in yourself). Answers ready to paste:
+**Submitted 19 Nov 2026** (SignPath showed "Form submitted"). Waiting for their email.
+
+Form: https://signpath.org/apply. Answers used:
 
 | Field | Answer |
 |---|---|
@@ -17,8 +19,8 @@ Form: https://signpath.org/apply (it has a CAPTCHA, so fill it in yourself). Ans
 | Contact | Your own email (fill in) |
 
 ## Before you submit
-- [ ] Turn on two-factor authentication on your GitHub account (a SignPath condition for every team member).
-- [ ] Read https://signpath.org/terms once; the README already covers roles, privacy, system changes and uninstall.
+- [x] Turn on two-factor authentication on your GitHub account (a SignPath condition for every team member).
+- [x] Read https://signpath.org/terms once; the README already covers roles, privacy, system changes and uninstall.
 
 ## After approval (I'll do these)
 - Add Windows version info (product name "Tally MCP by Guru", version) to tallyguru.exe; SignPath requires these on signed files. The installer already has them.
