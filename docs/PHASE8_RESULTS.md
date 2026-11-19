@@ -31,7 +31,7 @@
 
 1. GitHub repository and an Actions release build, then the SignPath application (the Windows
    "unknown publisher" warning appears until the program is signed).
-2. Guides 1–9 (English).
+2. ~~Guides 1–9 (English)~~: done 19 Nov 2026 in docs/guide (screenshots after the unaided test).
 3. Skills: Owner, Accountant, Auditor.
 4. The install-unaided test by a non-technical person: who does it is still open.
 5. A check on a PC with the Microsoft Store version of Claude Desktop (data folder redirection).

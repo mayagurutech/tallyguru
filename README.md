@@ -53,6 +53,8 @@ trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe 
 5. Add a company: open it in TallyPrime, record your authorisation in the panel, and click
    **Sync now**.
 
+Step-by-step guides: [docs/guide](docs/guide/README.md).
+
 You can open the panel again any time from the Start menu: **Tally MCP control panel**.
 For support, run `tallyguru doctor`: it checks Tally, the data folder and the AI app connection.
 
