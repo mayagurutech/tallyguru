@@ -87,6 +87,27 @@ findings need the auditor's own judgment and sign-off. You are responsible for y
 and for holding their authorisation. The Digital Personal Data Protection Act, 2023 applies to
 personal data in the books. Data the AI reads is sent to your AI service provider for processing.
 
+## Code signing policy
+
+Code signing has been applied for with SignPath Foundation (free code signing for open-source
+projects). Until it is granted, releases are unsigned and Windows shows a warning on install.
+
+- Every release file is built from this repository's source by GitHub Actions
+  ([release.yml](.github/workflows/release.yml)); nothing is built or signed on a personal PC.
+- Committers and reviewers: [Mayank Agarwal](https://github.com/mayagurutech). Changes from anyone
+  else (pull requests) are reviewed by him before merging.
+- Approvers: [Mayank Agarwal](https://github.com/mayagurutech). Every release is approved by hand
+  before it is signed.
+- Privacy: this program will not transfer any information to other networked systems unless
+  specifically requested by the user or the person installing or operating it. It talks to
+  TallyPrime on your own PC (localhost). The only outside request is the optional "check for a new
+  version" button, which reads GitHub's public release page. See [Privacy](docs/guide/08-privacy.md).
+- System changes: the installer installs for the current user only (no admin rights), adds a
+  Start-menu shortcut, and sets one user environment variable, `TALLYGURU_DATA`, pointing to the data
+  folder `%USERPROFILE%\TallyGuru`. "Connect Claude Desktop" changes the AI app's settings file only
+  when you click it, and keeps a backup. Uninstall from Windows Settings > Apps; it asks before
+  deleting client data.
+
 ## Credits
 
 Ideas inspired by Dhananjay Gokhale's
