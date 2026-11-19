@@ -14,6 +14,15 @@ func TestCheckCompany(t *testing.T) {
 	if CheckCompany("Real Client Pvt Ltd") != nil {
 		t.Error("ALLOW_LIVE=1 must allow")
 	}
+	t.Setenv("ALLOW_LIVE", "")
+	DevBuild = "0"
+	defer func() { DevBuild = "1" }()
+	if CheckCompany("Real Client Pvt Ltd") != nil {
+		t.Error("release build must allow reading any company")
+	}
+	if CheckWrite("Real Client Pvt Ltd") == nil {
+		t.Error("release build must still refuse writes until switched on")
+	}
 }
 
 func TestLiveWritesPerCompany(t *testing.T) {
