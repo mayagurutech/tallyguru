@@ -29,7 +29,7 @@ func TestSeedOnlyTestCompany(t *testing.T) {
 func TestVoucherXML(t *testing.T) {
 	x := VouchersXML(Vouchers()[:1])
 	for _, w := range []string{"<DATE>20260403</DATE>", "<LEDGERNAME>Ram Traders</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-11800.00</AMOUNT>",
-		"<AMOUNT>900.00</AMOUNT>", "Posted via Tally MCP by Guru", "Accounting Voucher View"} {
+		"<AMOUNT>900.00</AMOUNT>", "Posted via LedgerGuru", "Accounting Voucher View"} {
 		if !strings.Contains(x, w) {
 			t.Errorf("missing %q", w)
 		}

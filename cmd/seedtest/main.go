@@ -16,7 +16,7 @@ import (
 )
 
 const company = "TEST MCP"
-const remark = "Posted via Tally MCP by Guru (test data)"
+const remark = "Posted via LedgerGuru (test data)"
 
 func main() {
 	host := flag.String("host", "localhost", "TallyPrime host")

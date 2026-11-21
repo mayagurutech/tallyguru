@@ -1,13 +1,13 @@
-# Connect Tally MCP by Guru to Claude Desktop (development)
+# Connect LedgerGuru to Claude Desktop (development)
 
 1. In Claude Desktop: **Settings → Developer → Edit Config**. This opens (or creates)
    `claude_desktop_config.json` in the right place, also for the Microsoft Store version.
-2. Paste this (if the file already has `mcpServers`, add only the `"tally-guru"` entry):
+2. Paste this (if the file already has `mcpServers`, add only the `"ledgerguru"` entry):
 
 ```json
 {
   "mcpServers": {
-    "tally-guru": {
+    "ledgerguru": {
       "command": "C:\\Users\\ACS\\AppData\\Local\\TallyGuru\\bin\\tallyguru.exe",
       "args": ["serve"]
     }
@@ -16,7 +16,7 @@
 ```
 
 3. Save, then **fully quit** Claude Desktop (system tray → Quit) and start it again.
-4. In a new chat, check the tools icon shows `tally-guru` with 5 tools, then ask for example:
+4. In a new chat, check the tools icon shows `ledgerguru` with 5 tools, then ask for example:
    - "Show the trial balance of TEST MCP"
    - "What is the HDFC Bank balance?"
    - "Who owes us money?"

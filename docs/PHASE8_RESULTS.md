@@ -48,6 +48,27 @@ The new user's PC, updated to beta.10: connected Multifruit Services from Claude
 Windows Yes box, no command typed. Step 3 (non-technical install) cleared by the author.
 Release pages now carry only the installer and SHA256SUMS (bare tallyguru.exe dropped).
 
+## TallyPrime licence check (21 Nov 2026, read by Claude for the author; not legal advice)
+
+Read: https://tallysolutions.com/terms-of-use/ (covers TallyPrime itself: "Software" includes
+TallyPrime) and Tally's XML integration help pages (help.tallysolutions.com/xml-integration/,
+/pre-requisites-for-integrations/, /getting-started-with-tally-integrations/).
+
+- Licence: limited licence for personal, internal business or professional use. The tool runs
+  inside the user's own licensed use: fine.
+- Restrictions: no reverse engineering, decompiling, modifying, derivative works, tampering with
+  licensing, or use that could "harm, impair, or disrupt" the Software. The tool does none of
+  these: documented XML requests only, small chunks so Tally does not freeze.
+- "Extension" is allowed only through APIs Tally publishes. The tool does not modify Tally; it
+  uses the XML interface Tally documents for third-party read and write (vouchers, masters).
+- Data: stays in the user's control; Tally disclaims responsibility for third-party tools
+  (it expects them).
+- Open 1, name: the terms grant no rights in Tally's trademarks. The name starts with "Tally",
+  against CLAUDE.md §7a "own brand first". Option: "LedgerGuru – MCP for TallyPrime".
+- Open 2, confidentiality: "keep all information obtained through our services confidential and
+  not disclose it to third parties". Likely meant for Tally's own information, but broad; the
+  tool's DPDP notice already tells users their data goes to their AI provider.
+
 ## Still to do
 
 1. GitHub repository and an Actions release build, then the SignPath application (the Windows
@@ -55,5 +76,5 @@ Release pages now carry only the installer and SHA256SUMS (bare tallyguru.exe dr
 2. ~~Guides 1–9 (English)~~: done 19 Nov 2026 in docs/guide (screenshots after the unaided test).
 3. Skills: Owner, Accountant, Auditor.
 4. The install-unaided test by a non-technical person: who does it is still open.
-5. A check on a PC with the Microsoft Store version of Claude Desktop (data folder redirection).
+5. ~~A check on a PC with the Microsoft Store version of Claude Desktop~~: skipped by the author (21 Nov 2026).
 6. The author's legal items before public release: the TallyPrime licence, ICAI. (Lawyer review dropped 21 Nov 2026 by the author.)

@@ -1,4 +1,4 @@
-# Tally MCP by Guru — Project Brief for Claude Code
+# LedgerGuru – MCP for TallyPrime — Project Brief for Claude Code
 
 Read this file fully before any work. It records every decision made during planning (14 Nov 2026).
 Follow these rules in every session. If a request conflicts with them, stop and ask.
@@ -9,7 +9,10 @@ A free, open-source (MIT) MCP server for TallyPrime that lets accountants, audit
 business owners do accounting, reconciliation, audit and reporting through any MCP-capable AI app.
 
 - Author: Mayank Agarwal (no "CA" on the tool). Released on GitHub under his account.
-- Name: "Tally MCP by Guru" (alternative: "LedgerGuru – MCP for TallyPrime").
+- Name: "LedgerGuru – MCP for TallyPrime" (short: LedgerGuru). Renamed 21 Nov 2026 by the author from "Tally MCP by Guru"
+  after the TallyPrime licence check (own brand first; no trademark rights granted). Internal names
+  stay: tallyguru.exe, data folder TallyGuru, installer file TallyMCP-Setup.exe (auto-update looks
+  for it), DPAPI entropy text (existing keys).
 - README must say: "Not affiliated with or endorsed by Tally Solutions Pvt. Ltd." No Tally logo/colours.
 - LICENSE: MIT, "Copyright (c) 2026 Mayank Agarwal".
 - Public welfare project: no monetisation, no telemetry, no cloud component.
@@ -94,7 +97,8 @@ Portal data is manual download/upload (direct portal login is out of scope).
 - Alter/cancel/delete need stronger confirmation.
 - Automatic Tally backup before each write session.
 - Duplicate check: party + invoice no. + financial year.
-- Every entry gets a remark "Posted via Tally MCP by Guru" (traceable in Tally edit log).
+- Every entry gets a remark "Posted via LedgerGuru" (traceable in Tally edit log; older entries say
+  "Posted via Tally MCP by Guru").
 - Audit log (JSON lines) of every write; reversal by ID.
 - Read-only switch hides all write tools (like Dhananjay's BLOCK_WRITE).
 - Write tests ONLY on dummy company "TEST MCP"; posting to any other company stays off until the user allows it for that company. Reading any company is allowed (read lock removed by the author, 19 Nov 2026).
@@ -194,7 +198,11 @@ Portal data is manual download/upload (direct portal login is out of scope).
 - [ ] TDS and GST detail field coverage without a TDL add-on
 - [ ] Free code signing for open source (SignPath rejected 21 Nov 2026: re-apply after the beta shows use)
 - Lawyer review: dropped 21 Nov 2026 by the author (not a release step).
-- [ ] Read the TallyPrime licence agreement for any restriction on third-party integrations
+- [x] Read the TallyPrime licence agreement for any restriction on third-party integrations (read 21 Nov
+  2026, tallysolutions.com/terms-of-use + help.tallysolutions.com XML integration pages; summary in
+  docs/PHASE8_RESULTS.md). No clause forbids documented XML access; Tally documents XML read/write
+  for third-party apps. Open: product name starts with "Tally" (terms grant no trademark rights);
+  confidentiality clause wording is broad.
 - [ ] Confirm with ICAI rules that releasing free software is fine for a practising CA
 - [ ] Licence check of every Go dependency (THIRD_PARTY_LICENSES)
 
