@@ -56,7 +56,10 @@ Core rule: scripts/server handle data, the AI handles judgment. Raw rows never g
    Send only ledger names + groups to the AI, never vouchers.
 3. Feature modules (all optional): accounting, changes, masters, bulk import, bank, GST reco,
    TDS reco, audit, reports, banker snapshot.
-4. Role profiles = presets of modules, adjustable:
+4. Role profiles = presets of modules, adjustable. Changed 21 Nov 2026 by the author: the default
+   for everyone is "all" (every built module, writes allowed; ~2,400 tokens of tool definitions,
+   over the 1,500 target, accepted). Older preset configs move to "all"; hand-adjusted ones stay.
+   Roles remain as optional presets in the panel:
    - Owner: plain-language MIS, read-only by default
    - Accountant: accounting + all write features
    - Auditor: audit checks + reports, read-only
@@ -117,6 +120,10 @@ Portal data is manual download/upload (direct portal login is out of scope).
   to the user via MCP elicitation, typed I AGREE) covering every business whose books they connect
   that financial year; each company gets its own encrypted record from it ("annual declaration of
   <date>") at its first sync. Per-company declarations and letter/email uploads stay in the panel.
+  Changed again 21 Nov 2026 by the author: Claude Code's desktop app closed the MCP form without
+  showing it, so on Windows the server shows its own Yes/No dialog (MessageBox, topmost, No by
+  default) for the yearly declaration (one text: own businesses or written authorisation) and for
+  allowing posting per company. A click on Yes replaces the typed words there; the AI cannot answer it.
 - The tool cannot verify a letter is genuine; disclaimer must say legal responsibility stays with the user.
 - Provider-neutral wording everywhere (no "Anthropic"/"Claude" in user-facing legal text; a blank for
   the provider's name). Templates in /templates.
@@ -136,6 +143,9 @@ Portal data is manual download/upload (direct portal login is out of scope).
   need the auditor's judgment and sign-off; users are responsible for their clients' data and authorisations.
 - The tool collects, hosts and transmits nothing to the author. Keep it that way (no telemetry, no
   update server that receives data; version check may only download public release info from GitHub).
+  Auto-update (author, 21 Nov 2026): the background helper runs `tallyguru update -quiet` 10 min after
+  sign-in and every 6 h; it downloads the newest release from GitHub, checks SHA256SUMS, and installs
+  quietly only while Claude/the panel are not using the tool. Nothing is sent.
 - Dependencies: only libraries with MIT-compatible licences (MIT, BSD, Apache-2.0, ISC). Keep a
   THIRD_PARTY_LICENSES file listing each one. No GPL/AGPL dependencies.
 - If Dhananjay's code is ever reused, keep his copyright and MIT notice in that file.
