@@ -94,7 +94,8 @@ Portal data is manual download/upload (direct portal login is out of scope).
 - Every entry gets a remark "Posted via Tally MCP by Guru" (traceable in Tally edit log).
 - Audit log (JSON lines) of every write; reversal by ID.
 - Read-only switch hides all write tools (like Dhananjay's BLOCK_WRITE).
-- Write tests ONLY on dummy company "TEST MCP"; writes to any other company stay off until the user switches them on for it. Reading any company is allowed (read lock removed by the author, 19 Nov 2026).
+- Write tests ONLY on dummy company "TEST MCP"; posting to any other company stays off until the user allows it for that company. Reading any company is allowed (read lock removed by the author, 19 Nov 2026).
+  Changed 21 Nov 2026 by the author: the guard sits only at posting to Tally (drafts, previews, bank statement pages/matching, rules work for any company). The user allows a company by typing ALLOW WRITES in a form the AI app shows them (MCP elicitation; the AI cannot fill it), remembered per company; the control panel switch stays as the fallback and to switch it off.
 
 ## 7. Privacy and authorisation (DPDP Act, 2023)
 
@@ -112,6 +113,10 @@ Portal data is manual download/upload (direct portal login is out of scope).
   Store the record locally, encrypted, with date, company name, notice fingerprint and (if uploaded)
   file fingerprint. Business owners using their own books accept an owner's declaration instead.
   Re-confirm every financial year.
+  Changed 21 Nov 2026 by the author: in the AI app the user makes ONE yearly declaration (form shown
+  to the user via MCP elicitation, typed I AGREE) covering every business whose books they connect
+  that financial year; each company gets its own encrypted record from it ("annual declaration of
+  <date>") at its first sync. Per-company declarations and letter/email uploads stay in the panel.
 - The tool cannot verify a letter is genuine; disclaimer must say legal responsibility stays with the user.
 - Provider-neutral wording everywhere (no "Anthropic"/"Claude" in user-facing legal text; a blank for
   the provider's name). Templates in /templates.
