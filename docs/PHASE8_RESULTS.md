@@ -42,6 +42,12 @@ next beta: `connect` always prepares Claude Code's settings; setup asks to quit 
 installs `tallyguru-agent.exe` (no window, starts at sign-in, ~5.8 MB idle) that runs
 `connect -quiet` every 2 minutes; nothing is written when the tool is already there.
 
+## Install test passed (21 Nov 2026, beta.10)
+
+The new user's PC, updated to beta.10: connected Multifruit Services from Claude with the
+Windows Yes box, no command typed. Step 3 (non-technical install) cleared by the author.
+Release pages now carry only the installer and SHA256SUMS (bare tallyguru.exe dropped).
+
 ## Still to do
 
 1. GitHub repository and an Actions release build, then the SignPath application (the Windows
