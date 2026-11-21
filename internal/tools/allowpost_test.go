@@ -19,7 +19,7 @@ func TestAllowPost(t *testing.T) {
 		t.Fatalf("TEST MCP is always open: %v", err)
 	}
 	// No form and no panel: refused with the reason.
-	if err := e.allowPost("Ayush Co"); err == nil || !strings.Contains(err.Error(), config.LiveWord) {
+	if err := e.allowPost("Client Co"); err == nil || !strings.Contains(err.Error(), config.LiveWord) {
 		t.Fatalf("must refuse: %v", err)
 	}
 	// Declined, or a different word: refused, nothing saved.
@@ -32,11 +32,11 @@ func TestAllowPost(t *testing.T) {
 		}
 		return answer, nil
 	}
-	if e.allowPost("Ayush Co") == nil {
+	if e.allowPost("Client Co") == nil {
 		t.Fatal("decline must refuse")
 	}
 	answer = mcp.Elicitation{Action: "accept", Content: map[string]any{"typed": "yes"}}
-	if e.allowPost("Ayush Co") == nil {
+	if e.allowPost("Client Co") == nil {
 		t.Fatal("a different word must refuse")
 	}
 	if c, _ := config.Load(e.Root); len(c.LiveWrites) != 0 {
@@ -44,11 +44,11 @@ func TestAllowPost(t *testing.T) {
 	}
 	// Typed by the user: allowed and remembered (no second question).
 	answer = mcp.Elicitation{Action: "accept", Content: map[string]any{"typed": "allow writes"}}
-	if err := e.allowPost("Ayush Co"); err != nil {
+	if err := e.allowPost("Client Co"); err != nil {
 		t.Fatal(err)
 	}
 	n := asks
-	if err := e.allowPost("Ayush Co"); err != nil || asks != n {
+	if err := e.allowPost("Client Co"); err != nil || asks != n {
 		t.Fatalf("second post must not ask again: %v (asks %d -> %d)", err, n, asks)
 	}
 	if c, _ := config.Load(e.Root); len(c.LiveWrites) != 1 {
