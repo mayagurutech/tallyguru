@@ -61,3 +61,13 @@ Ledger request with these fields: 451 ledgers, ~350 KB. One month of vouchers wi
 - Accidental but useful: Cash closes at 6,000 CREDIT (negative cash) → test case for the
   negative-cash hygiene check.
 - Loader refuses to run if April 2026 already has vouchers (duplicate guard).
+
+## Renamed predefined groups (21 Nov 2026)
+
+A client (AYUSH POLYPLAST) showed a trial-balance "mismatch" on ledger STOCK: Tally's balance
+differed only in March of each year, with no vouchers behind it — closing-stock values entered
+in the ledger, as Tally allows for Stock-in-Hand ledgers. The Stock-in-Hand skip did not catch
+it; most likely the group was renamed. Groups now fetch `ReservedName` (element or
+`RESERVEDNAME` attribute) and every check treats a renamed predefined group under its built-in
+name too. **To verify on that client:** does the sync now match, and what does Tally return
+for `ReservedName`? If it still differs, the mismatch line now prints the ledger's group.
