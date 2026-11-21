@@ -69,5 +69,4 @@ differed only in March of each year, with no vouchers behind it — closing-stoc
 in the ledger, as Tally allows for Stock-in-Hand ledgers. The Stock-in-Hand skip did not catch
 it; most likely the group was renamed. Groups now fetch `ReservedName` (element or
 `RESERVEDNAME` attribute) and every check treats a renamed predefined group under its built-in
-name too. **To verify on that client:** does the sync now match, and what does Tally return
-for `ReservedName`? If it still differs, the mismatch line now prints the ledger's group.
+name too. **Verified 21 Nov 2026 by the author on beta.7:** works on that client.

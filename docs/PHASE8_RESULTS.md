@@ -27,6 +27,21 @@
   
   **The author installed it on his PC: fine (19 Nov 2026).**
 
+## Beta.7 tested (21 Nov 2026)
+
+The author updated the Tally PC to beta.7: install, Claude flow (no prompts for reading tools,
+yearly I AGREE, company detected) and the closing-stock fix worked. Code signing: SignPath
+rejected (wants to see interest); beta ships unsigned, re-apply after the beta.
+
+## Install test by a new user (21 Nov 2026)
+
+A new person installed with the setup file; Claude Code did not see the tool. Likely: Claude Code
+not yet used on that PC (setup skipped it silently) or Claude open during setup. Fixed for the
+next beta: `connect` always prepares Claude Code's settings; setup asks to quit Claude first;
+`doctor` has a Claude Code line. The author: a new user will not run a command, so setup also
+installs `tallyguru-agent.exe` (no window, starts at sign-in, ~5.8 MB idle) that runs
+`connect -quiet` every 2 minutes; nothing is written when the tool is already there.
+
 ## Still to do
 
 1. GitHub repository and an Actions release build, then the SignPath application (the Windows
@@ -35,4 +50,4 @@
 3. Skills: Owner, Accountant, Auditor.
 4. The install-unaided test by a non-technical person: who does it is still open.
 5. A check on a PC with the Microsoft Store version of Claude Desktop (data folder redirection).
-6. The author's legal items before public release: lawyer review, the TallyPrime licence, ICAI.
+6. The author's legal items before public release: the TallyPrime licence, ICAI. (Lawyer review dropped 21 Nov 2026 by the author.)

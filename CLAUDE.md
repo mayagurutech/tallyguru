@@ -152,7 +152,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
 | 5 | Accounting: all vouchers, masters, changes | Tested on dummy company; zero wrong postings |
 | 6 | Bulk import + bank statements | 1,000 vouchers in minutes on 4 GB PC; every statement page balances |
 | 7 | Banker snapshot: dropped 18 Nov 2026 (the author's CMA data skill builds it from `run_report` pl/bs/ratios/cashflow/ageing data) | - |
-| 8 | Packaging: installer, code signing (e.g. SignPath free OSS), README, guides, lawyer review; optional skill layer (one short skill per role profile) | Non-technical user installs unaided; server works fully without the skills |
+| 8 | Packaging: installer, code signing (e.g. SignPath free OSS), README, guides; optional skill layer (one short skill per role profile) | Non-technical user installs unaided; server works fully without the skills |
 | 9 | Public beta with outside CAs, then GitHub release | Beta issues fixed |
 
 ## 8a. Skill layer (decided 15 Nov 2026)
@@ -182,8 +182,8 @@ Portal data is manual download/upload (direct portal login is out of scope).
 - [ ] How to read GSTR-2B already fetched inside TallyPrime over XML
 - [ ] Which TallyPrime versions expose the edit log over XML
 - [ ] TDS and GST detail field coverage without a TDL add-on
-- [ ] Free code signing for open source
-- [ ] Lawyer review (IT/IP law) of authorisation letter, annexure, disclaimer, naming — before public release
+- [ ] Free code signing for open source (SignPath rejected 21 Nov 2026: re-apply after the beta shows use)
+- Lawyer review: dropped 21 Nov 2026 by the author (not a release step).
 - [ ] Read the TallyPrime licence agreement for any restriction on third-party integrations
 - [ ] Confirm with ICAI rules that releasing free software is fine for a practising CA
 - [ ] Licence check of every Go dependency (THIRD_PARTY_LICENSES)

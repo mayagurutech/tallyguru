@@ -1,6 +1,8 @@
 # SignPath Foundation application (free code signing)
 
-**Submitted 19 Nov 2026** (SignPath showed "Form submitted"). Waiting for their email.
+**Submitted 19 Nov 2026. Rejected (reported 21 Nov 2026):** SignPath wants to see interest in the
+project first. Plan: beta stays unsigned (users click More info > Run anyway); re-apply once the
+beta shows real use (downloads, stars, outside users).
 
 Form: https://signpath.org/apply. Answers used:
 
