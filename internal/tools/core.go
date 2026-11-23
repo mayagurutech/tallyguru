@@ -3,7 +3,6 @@
 package tools
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -16,7 +15,6 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/crypt"
 	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/store"
-	"github.com/mayagurutech/tallyguru/internal/syncjob"
 	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/tbcheck"
 )
@@ -64,9 +62,18 @@ func (e *Env) refresh(l store.Label) {
 		return
 	}
 	e.checked[k] = time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	res, err := syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: l.Company, Source: l.Source})
+	// In the background, waiting briefly: a long sync must never hold up the answer.
+	if !e.startSync(l.Company, false) {
+		e.note = "Note: a sync is running in the background; figures are as of the last finished sync."
+		return
+	}
+	if !bg.wait(syncWait) {
+		e.note = "Note: Tally has many changes; a sync is running in the background (sync_status shows progress). Figures are as of the last finished sync."
+		return
+	}
+	bg.mu.Lock()
+	res, err := bg.res, bg.err
+	bg.mu.Unlock()
 	switch {
 	case err != nil && res.Mode == "":
 		e.note = fmt.Sprintf("Note: could not check Tally (%v); figures are as of the last sync.", err)
@@ -115,18 +122,20 @@ func (e *Env) syncNow(a map[string]any) (string, error) {
 		return text + "\nIt is already syncing; ask sync_status later.", nil
 	}
 	full, _ := a["full"].(bool)
-	t0 := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
-	res, err := syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: l.Company, Source: l.Source, Full: full})
 	if e.checked == nil {
 		e.checked = map[string]time.Time{}
 	}
 	e.checked[l.Dir(e.Root)] = time.Now()
-	if err != nil && res.Mode == "" {
-		return "", err
+	if !e.startSync(l.Company, full) {
+		_, text := bg.view("")
+		return text + "\nIt is already syncing; ask sync_status later.", nil
 	}
-	return fmt.Sprintf("%s\n(%s)", res, time.Since(t0).Round(time.Millisecond)), nil
+	if bg.wait(syncWait) {
+		_, text := bg.view(l.Company)
+		return text, nil
+	}
+	return fmt.Sprintf("Sync of %s is running in the background, month by month; TallyPrime stays usable. "+
+		"A first sync of many years can take a while. Use sync_status to see progress.", l.Company), nil
 }
 
 const companyProp = `"company":{"type":"string","description":"Company name (optional if only one)"}`
