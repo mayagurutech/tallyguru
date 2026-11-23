@@ -73,10 +73,9 @@ func (b *bgSync) wait(d time.Duration) bool {
 	}
 }
 
-func (e *Env) startBackgroundSync(company string) bool { return e.startSync(company, false) }
-
 // startSync starts a sync of a live company in the background; false if one is running.
-func (e *Env) startSync(company string, full bool) bool {
+// from is syncjob.Job.From ("" keeps the company's setting).
+func (e *Env) startSync(company string, full bool, from string) bool {
 	bg.mu.Lock()
 	if bg.running {
 		bg.mu.Unlock()
@@ -91,7 +90,7 @@ func (e *Env) startSync(company string, full bool) bool {
 		defer close(done)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 		defer cancel()
-		res, err := runSync(ctx, c, syncjob.Job{Root: root, Company: company, Source: store.Live, Full: full,
+		res, err := runSync(ctx, c, syncjob.Job{Root: root, Company: company, Source: store.Live, Full: full, From: from,
 			Progress: func(s string) { bg.mu.Lock(); bg.last = strings.TrimSpace(s); bg.mu.Unlock() }})
 		bg.mu.Lock()
 		defer bg.mu.Unlock()
@@ -150,9 +149,14 @@ func (e *Env) companyConnect(a map[string]any) (string, error) {
 	if running, text := bg.view(""); running {
 		return text + "\nAsk again when it finishes.", nil
 	}
-	e.startBackgroundSync(co.Name)
+	from := str(a, "from")
+	if _, err := syncjob.ParseFrom(from); err != nil {
+		return "", err
+	}
+	e.startSync(co.Name, false, from)
 	return fmt.Sprintf("%s is connected. Sync started in the background: month by month, TallyPrime stays usable. "+
-		"A large company can take a few minutes the first time. Use sync_status to see progress.", co.Name), nil
+		"A large company can take a few minutes the first time (many years of books: from can limit it to recent years). "+
+		"Use sync_status to see progress.", co.Name), nil
 }
 
 // askAuthorisation records the yearly DPDP declaration (covers every company connected this
