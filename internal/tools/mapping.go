@@ -22,11 +22,11 @@ const MapPage = 15 // keeps a page under the 500-token answer target
 func Mapping(e *Env) []mcp.Tool {
 	fam := `"family":{"type":"string","enum":["flag","tds","gst","tax"]}`
 	ts := []mcp.Tool{
-		{Name: "mapping_status", Description: "Ledger tag mapping progress (TDS, GST, tax, audit flag): decided from the books vs needing the user.",
+		{Name: "mapping_status", Description: "Ledger tag mapping progress (TDS, GST, tax, flag) and allowed tags.",
 			InputSchema: schema(), Handler: e.mappingStatus},
-		{Name: "mapping_review", Description: "Ledgers the books leave in doubt, with suggestion and reason (15 per page).",
+		{Name: "mapping_review", Description: "Ledgers in doubt, with suggestion and reason (15 a page).",
 			InputSchema: schema(fam, `"page":{"type":"integer"}`), Handler: e.mappingReview},
-		{Name: "mapping_set", Description: "Set the user's answer for listed ledgers. Ask the user first.",
+		{Name: "mapping_set", Description: "Set the user's tag for listed ledgers (ask first).",
 			InputSchema: schema(fam, `"ledgers":{"type":"array","items":{"type":"string"}}`, `"tag":{"type":"string"}`),
 			Handler:     e.mappingSet},
 	}
@@ -86,6 +86,13 @@ func (e *Env) mappingStatus(a map[string]any) (string, error) {
 		b.WriteString("Nothing needs the user.\n")
 	} else {
 		fmt.Fprintf(&b, "%d need the user: show them with mapping_review.\n", pending)
+	}
+	var gstTagged int
+	db.QueryRow(`SELECT COUNT(*) FROM ledger_map WHERE family='tax' AND (tag LIKE '%gst%' OR tag LIKE 'cess%')`).Scan(&gstTagged)
+	if gstTagged == 0 {
+		b.WriteString("GST report: not ready (no ledger tagged cgst, sgst, igst or cess in family tax).\n")
+	} else {
+		fmt.Fprintf(&b, "GST report: ready (%d GST tax ledgers).\n", gstTagged)
 	}
 	b.WriteString("Allowed tags:\n")
 	for _, f := range mapping.Families {

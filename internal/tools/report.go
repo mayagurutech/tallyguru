@@ -14,12 +14,12 @@ import (
 // do not add tool definitions (token target).
 func Reports(e *Env) []mcp.Tool {
 	ts := []mcp.Tool{{Name: "run_report",
-		Description: "Financial reports. name: mis (owner's one-page summary), pl (profit & loss), bs (balance sheet), ratios, cashflow, gst, tds (books only), ageing (kind receivable/payable; as on today), daybook (type: voucher type; default latest month). " +
-			"Period: fy like 2026-27, or from/to months like 2026-04 (default: current year to date). " +
-			"layout: tally (default) or schedule3. group: list ledgers of one group. excel: full detail to an Excel file on this PC (daybook, ageing).",
+		Description: "name: mis (owner summary), pl, bs, ratios, cashflow, gst, tds (books only), ageing (kind; as on today), daybook (type; default latest month), voucher (type + number: all lines). " +
+			"Period: fy (2026-27) or from/to months (2026-04); default year to date. layout: tally or schedule3. group: its ledgers. excel: full detail to Excel (daybook, ageing). " +
+			"gst of one firm among several: gstin + series (number prefixes or types), remembered.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing","daybook"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
-			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"type":{"type":"string"},"excel":{"type":"boolean"},"top":{"type":"integer"}},"required":["name"]}`),
+			`,"name":{"type":"string","enum":["mis","pl","bs","ratios","cashflow","gst","tds","ageing","daybook","voucher"]},"kind":{"type":"string","enum":["receivable","payable"]},"fy":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},` +
+			`"layout":{"type":"string","enum":["tally","schedule3"]},"group":{"type":"string"},"type":{"type":"string"},"excel":{"type":"boolean"},"top":{"type":"integer"},"gstin":{"type":"string"},"series":{"type":"string"},"number":{"type":"string"}},"required":["name"]}`),
 		Handler: e.runReport}}
 	for i := range ts {
 		ts[i].Handler = e.withNote(ts[i].Handler)
@@ -38,6 +38,8 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 		return e.ageing(db, a)
 	case "mis":
 		return e.mis(db)
+	case "voucher":
+		return e.voucherLines(db, a)
 	}
 	var first, last string
 	db.QueryRow(`SELECT COALESCE(MIN(month),''), COALESCE(MAX(month),'') FROM month_ledger`).Scan(&first, &last)
@@ -71,7 +73,7 @@ func (e *Env) runReport(a map[string]any) (string, error) {
 		case name == "bs":
 			e.tallyBS(&b, bk)
 		case name == "gst":
-			if err := e.gst(&b, db, p); err != nil {
+			if err := e.gst(&b, db, p, a); err != nil {
 				return "", err
 			}
 		case name == "tds":

@@ -17,6 +17,13 @@ func TestText(t *testing.T) {
 		"Apr 2026 | 6 | 30,000.00 | 79,440.00": "Apr 2026 | 6 | 30,000.00 | 79,440.00",
 		"2026-04-01 to 2026-06-30":             "2026-04-01 to 2026-06-30",
 		"Invoice TMCP/SA/001, PIN 452001":      "Invoice TMCP/SA/001, PIN 452001",
+		"GST paid ref 2072164531":              "GST paid ref 2072164531",
+		"challan no. 9072164531 dt 20.11":      "challan no. 9072164531 dt 20.11",
+		"UTR 123456789012 recd":                "UTR 123456789012 recd",
+		"Account No: 123456789012":             "Account No: XXXXXXXX9012",
+		"card 4111111111111111":                "card XXXXXXXXXXXX1111",
+		"lot 2072164531":                       "lot 2072164531",
+		"Mobile no 9876543210":                 "Mobile no XXXXXX3210",
 	}
 	for in, want := range cases {
 		if got := Text(in); got != want {

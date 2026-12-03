@@ -30,7 +30,7 @@ var Tags = map[string][]string{
 	TDS: {"none", "192 salary", "194A interest", "194C contractor", "194H commission",
 		"194I(a) plant rent", "194I(b) building rent", "194J(a) technical", "194J(b) professional"},
 	GST: {"eligible", "blocked 17(5)", "rcm", "exempt", "non-gst"},
-	Tax: {"cgst input", "sgst input", "igst input", "cess input", "cgst output", "sgst output", "igst output",
+	Tax: {"cgst", "sgst", "igst", "cess", "cgst input", "sgst input", "igst input", "cess input", "cgst output", "sgst output", "igst output",
 		"cess output", "gst rcm payable", "tds payable", "tcs", "other"},
 	Flag: {"cash", "bank", "debtor", "creditor", "creditor msme", "related party", "capital", "loan taken",
 		"loan given", "suspense", "fixed asset", "sales", "purchase", "income", "expense", "salary",
@@ -158,8 +158,9 @@ func taxTag(name string) Suggestion {
 	case reOut.MatchString(n):
 		return Suggestion{Tax, kind + " output", High, strings.ToUpper(kind) + " output"}
 	}
-	// Many books keep one ledger per tax for both sides; Tally nets them. Treat as output.
-	return Suggestion{Tax, kind + " output", Low, "no input/output in the name"}
+	// Many books keep one ledger per tax for both sides; Tally nets them. Reports and checks
+	// take the side from each voucher, so the combined tag fits.
+	return Suggestion{Tax, kind, Medium, strings.ToUpper(kind) + " for input and output (one ledger)"}
 }
 
 func flagTag(l Ledger) Suggestion {

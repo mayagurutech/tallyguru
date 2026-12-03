@@ -83,7 +83,8 @@ func (w *Workbook) write(cells []any, bold bool) error {
 			fmt.Fprintf(w.cur, `<c r="%s"%s><v>%d</v></c>`, ref, style, v)
 		case float64:
 			fmt.Fprintf(w.cur, `<c r="%s"%s><v>%s</v></c>`, ref, style, strconv.FormatFloat(v, 'f', -1, 64))
-		case nil:
+		case nil: // an empty cell is still written, so every row has every column
+			fmt.Fprintf(w.cur, `<c r="%s"%s/>`, ref, style)
 		default:
 			fmt.Fprintf(w.cur, `<c r="%s" t="inlineStr"%s><is><t xml:space="preserve">`, ref, style)
 			xml.EscapeText(w.cur, []byte(fmt.Sprint(v)))

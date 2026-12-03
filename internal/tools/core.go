@@ -22,6 +22,7 @@ import (
 
 // Env is what tools need.
 type Env struct {
+	posts bgPost // post/status calls that outlast the AI app's timeout
 	Root  string
 	Cfg   config.Config
 	Box   *crypt.Box
@@ -162,18 +163,18 @@ func (e *Env) core() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "sync_now", Description: "Sync or connect a company. from: date/FY (2025-26)/all; full: recheck.",
 			InputSchema: schema(`"full":{"type":"boolean"}`, `"from":{"type":"string"}`), Handler: e.syncNow},
-		{Name: "company_list", Description: "List synced companies with source, last sync and check status.",
+		{Name: "company_list", Description: "Synced companies: source, last sync, check.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), Handler: e.companyList},
-		{Name: "sync_status", Description: "Sync and trial-balance check status for a company.",
+		{Name: "sync_status", Description: "Sync and TB check status.",
 			InputSchema: schema(), Handler: e.syncStatus},
 		{Name: "trial_balance", Description: "Trial balance by group (Dr/Cr), matched with Tally.",
 			InputSchema: schema(`"group":{"type":"string","description":"Show ledgers of this group"}`, `"top":{"type":"integer"}`), Handler: e.trialBalance},
-		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals. Optional month-wise table and last N entries.",
+		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals; optional monthly table and entries (from/to dates, type).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"},` +
-				`"monthly":{"type":"boolean"},"entries":{"type":"integer","description":"Last N entries"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
+				`"monthly":{"type":"boolean"},"entries":{"type":"integer","description":"max 500"},"from":{"type":"string"},"to":{"type":"string"},"type":{"type":"string"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
 		{Name: "outstanding_summary", Description: "Receivables or payables: total and top parties.",
 			InputSchema: schema(`"kind":{"type":"string","enum":["receivable","payable"]}`, `"top":{"type":"integer"}`), Handler: e.outstanding},
-		{Name: "month_summary", Description: "Month-wise sales, purchases, expenses, GST, receipts, payments.",
+		{Name: "month_summary", Description: "Monthly sales, purchases, expenses, GST, receipts, payments.",
 			InputSchema: schema(`"months":{"type":"integer","description":"Last N months (default 12)"}`), Handler: e.monthSummary},
 	}
 }
@@ -302,8 +303,8 @@ func (e *Env) syncStatus(a map[string]any) (string, error) {
 		from += " (synced from " + sf + "; earlier years are in the openings)"
 	}
 	rec, _ := (auth.Store{Dir: db.Label.Dir(e.Root), Box: e.Box}).Valid(db.Label.Company, e.Now())
-	s := fmt.Sprintf("%s (%s)\nLast sync: %s\nVouchers: %d (%s to %s), ledgers: %d\nTrial balance vs Tally: %s\nAuthorisation: %s FY %s",
-		db.Label.Company, db.Label.Source, when(last), n, dash(from), dash(to), nl, dash(tb), rec.Kind, rec.FY)
+	s := fmt.Sprintf("%s (%s)\nLast sync: %s\nVouchers: %d (%s to %s), ledgers: %d\nTrial balance vs Tally: %s\nAuthorisation: %s",
+		db.Label.Company, db.Label.Source, when(last), n, dash(from), dash(to), nl, dash(tb), authText(rec))
 	if tb != "ok" {
 		d, _ := db.Meta("tb_detail")
 		s += "\n" + d
@@ -498,8 +499,12 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 			fmt.Fprintf(&b, "\n%s | %d | %s | %s", t.Format("Jan 2006"), x.entries, amt(x.d), amt(x.c))
 		}
 	}
-	if k, ok := a["entries"].(float64); ok && k >= 1 {
-		s, err := e.lastEntries(db, name, min(int(k), 50))
+	k, _ := a["entries"].(float64)
+	if k < 1 && (str(a, "from") != "" || str(a, "to") != "" || str(a, "type") != "") {
+		k = 50
+	}
+	if k >= 1 {
+		s, err := e.lastEntries(db, name, min(int(k), 500), str(a, "from"), str(a, "to"), str(a, "type"))
 		if err != nil {
 			return "", err
 		}
@@ -510,7 +515,29 @@ func (e *Env) ledgerBalance(a map[string]any) (string, error) {
 
 // lastEntries lists the latest k entries of a ledger, newest first, each with its main
 // opposite ledger (the largest other line in that voucher).
-func (e *Env) lastEntries(db *store.DB, ledger string, k int) (string, error) {
+// from/to take 2026-07-01 or 2026-07 (whole month); typ is a voucher type name.
+func (e *Env) lastEntries(db *store.DB, ledger string, k int, from, to, typ string) (string, error) {
+	cond, args := "", []any{ledger, k} // numbered: ?1 and ?2 are used again after cond
+	if from != "" {
+		if len(from) == 7 {
+			from += "-01"
+		}
+		cond += fmt.Sprintf(" AND v.date >= ?%d", len(args)+1)
+		args = append(args, from)
+	}
+	if to != "" {
+		if len(to) == 7 {
+			to += "-31"
+		}
+		cond += fmt.Sprintf(" AND v.date <= ?%d", len(args)+1)
+		args = append(args, to)
+	}
+	if typ != "" {
+		cond += fmt.Sprintf(" AND lower(v.type) = lower(?%d)", len(args)+1)
+		args = append(args, typ)
+	}
+	var total int
+	db.QueryRow(`SELECT COUNT(*) FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid WHERE vl.ledger = ?1 AND ?2 = ?2`+cond, args...).Scan(&total)
 	type ent struct {
 		date, typ, num, other, otherParent string
 		amt                                int64
@@ -522,7 +549,7 @@ func (e *Env) lastEntries(db *store.DB, ledger string, k int) (string, error) {
 		COALESCE((SELECT l.parent FROM vlines o JOIN ledgers l ON l.name = o.ledger
 		          WHERE o.voucher_guid = v.guid AND o.ledger <> ?1 ORDER BY ABS(o.amount) DESC LIMIT 1), '')
 		FROM vlines vl JOIN acct_vouchers v ON v.guid = vl.voucher_guid
-		WHERE vl.ledger = ?1 ORDER BY v.date DESC, v.alter_id DESC LIMIT ?2`, ledger, k)
+		WHERE vl.ledger = ?1`+cond+` ORDER BY v.date DESC, v.alter_id DESC LIMIT ?2`, args...)
 	if err != nil {
 		return "", err
 	}
@@ -533,7 +560,16 @@ func (e *Env) lastEntries(db *store.DB, ledger string, k int) (string, error) {
 	}
 	rows.Close() // before show(), which may query
 	var b strings.Builder
-	fmt.Fprintf(&b, "\nLast %d entries:\nDate | Type | No. | Against | Amount", len(es))
+	what := "entries"
+	if from != "" || to != "" || typ != "" {
+		what = "matching entries"
+	}
+	if len(es) < total {
+		fmt.Fprintf(&b, "\nShowing the latest %d of %d %s (not all: ask with from/to dates for a period, or export the daybook to Excel).", len(es), total, what)
+	} else {
+		fmt.Fprintf(&b, "\nAll %d %s:", total, what)
+	}
+	b.WriteString("\nDate | Type | No. | Against | Amount")
 	for _, x := range es {
 		t, _ := time.Parse(time.DateOnly, x.date)
 		fmt.Fprintf(&b, "\n%s | %s | %s | %s | %s", t.Format("02-01-2006"), x.typ, dash(x.num),
@@ -747,4 +783,28 @@ func nameBals(db *store.DB, q string, args ...any) ([]nameBal, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// authText says in plain words what the authorisation record is.
+func authText(r *auth.Record) string {
+	if r == nil {
+		return "none recorded for this financial year: the next sync asks for it"
+	}
+	when := ""
+	if !r.AcceptedAt.IsZero() {
+		when = " on " + r.AcceptedAt.Format("02-01-2006")
+	}
+	switch r.Kind {
+	case "":
+		return "none recorded for this financial year: the next sync asks for it"
+	case auth.Owner:
+		return fmt.Sprintf("owner's declaration%s that these are your own books, FY %s", when, r.FY)
+	case auth.Self:
+		return fmt.Sprintf("you declared%s that you hold written authorisation from the business (or own it), FY %s", when, r.FY)
+	case auth.Letter:
+		return fmt.Sprintf("signed authorisation letter kept on this PC%s, FY %s", when, r.FY)
+	case auth.Email:
+		return fmt.Sprintf("authorisation email kept on this PC%s, FY %s", when, r.FY)
+	}
+	return fmt.Sprintf("%s, FY %s", r.Kind, r.FY)
 }

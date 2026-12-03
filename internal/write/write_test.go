@@ -99,7 +99,8 @@ func TestPaymentDraftAndXML(t *testing.T) {
 		`<DATE>20260501</DATE>`,
 		`<LEDGERNAME>Rent</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><ISPARTYLEDGER>No</ISPARTYLEDGER><AMOUNT>-25000.00</AMOUNT>`,
 		`<LEDGERNAME>HDFC Bank</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><ISPARTYLEDGER>No</ISPARTYLEDGER><AMOUNT>25000.00</AMOUNT>`,
-		Remark + " " + Marker(v.ID),
+		Remark + " " + v.Mark(),
+		"[TMG-1-",
 	} {
 		if !strings.Contains(x, want) {
 			t.Errorf("XML missing %s\n%s", want, x)

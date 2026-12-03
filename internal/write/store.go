@@ -1,7 +1,9 @@
 package write
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -20,6 +22,7 @@ func Save(db *sql.DB, v *Voucher) error {
 		return err
 	}
 	v.ID, _ = res.LastInsertId()
+	v.Tag = NewTag()
 	b, _ := json.Marshal(v)
 	_, err = db.Exec(`UPDATE drafts SET body=? WHERE id=?`, string(b), v.ID)
 	return err
@@ -40,9 +43,11 @@ func SaveMaster(db *sql.DB, m *Master) error {
 
 // Draft is a stored draft: a voucher or a master.
 type Draft struct {
-	ID int64
-	V  *Voucher
-	M  *Master
+	ID     int64
+	V      *Voucher
+	M      *Master
+	Status string // draft, failed, unknown, sending
+	Msg    string // why it failed or is unknown
 }
 
 func decode(id int64, kind, body string) (Draft, error) {
@@ -58,6 +63,13 @@ func decode(id int64, kind, body string) (Draft, error) {
 	return d, json.Unmarshal([]byte(body), d.V)
 }
 
+// NewTag returns 6 random hex characters for a draft's Tally marker.
+func NewTag() string {
+	var r [3]byte
+	rand.Read(r[:])
+	return hex.EncodeToString(r[:])
+}
+
 // Load returns drafts by ID that are still waiting to be posted.
 func Load(db *sql.DB, ids []int64) ([]Draft, error) {
 	db.Exec(Schema)
@@ -67,22 +79,47 @@ func Load(db *sql.DB, ids []int64) ([]Draft, error) {
 		if err := db.QueryRow(`SELECT kind, body, status FROM drafts WHERE id=?`, id).Scan(&kind, &body, &status); err != nil {
 			return nil, fmt.Errorf("draft %d not found", id)
 		}
-		if status != "draft" {
+		if !Open(status) {
 			return nil, fmt.Errorf("draft %d is already %s", id, status)
 		}
 		d, err := decode(id, kind, body)
 		if err != nil {
 			return nil, err
 		}
+		d.Status = status
 		out = append(out, d)
 	}
 	return out, nil
 }
 
-// Pending lists drafts waiting to be posted.
+// Open reports whether a draft in this status may still be posted: never sent (draft), refused
+// by Tally or not reachable (failed), or sent without a confirmed result (sending, unknown).
+// Only posted and discarded drafts are closed.
+func Open(status string) bool {
+	switch status {
+	case "draft", "failed", "unknown", "sending":
+		return true
+	}
+	return false
+}
+
+// Unsure reports whether a draft may already be in Tally and must be looked up before posting.
+func Unsure(status string) bool { return status == "sending" || status == "unknown" }
+
+// Status returns a draft's status and message.
+func Status(db *sql.DB, id int64) (status, guid, msg string, err error) {
+	db.Exec(Schema)
+	err = db.QueryRow(`SELECT status, guid, message FROM drafts WHERE id=?`, id).Scan(&status, &guid, &msg)
+	if err != nil {
+		err = fmt.Errorf("draft %d not found", id)
+	}
+	return
+}
+
+// Pending lists drafts still open (not posted or discarded), with their status in Draft.Status.
 func Pending(db *sql.DB) ([]Draft, error) {
 	db.Exec(Schema)
-	rows, err := db.Query(`SELECT id, kind, body FROM drafts WHERE status='draft' ORDER BY id`)
+	rows, err := db.Query(`SELECT id, kind, body, status, message FROM drafts WHERE status IN ('draft','failed','unknown','sending') ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -90,9 +127,10 @@ func Pending(db *sql.DB) ([]Draft, error) {
 	var out []Draft
 	for rows.Next() {
 		var id int64
-		var kind, body string
-		rows.Scan(&id, &kind, &body)
+		var kind, body, status, msg string
+		rows.Scan(&id, &kind, &body, &status, &msg)
 		if d, err := decode(id, kind, body); err == nil {
+			d.Status, d.Msg = status, msg
 			out = append(out, d)
 		}
 	}
@@ -110,11 +148,21 @@ func FindPosted(db *sql.DB, vs []Voucher) map[int64]string {
 	out := map[int64]string{}
 	for _, v := range vs {
 		var g string
-		if db.QueryRow(`SELECT guid FROM vouchers WHERE narration LIKE ? LIMIT 1`, "%"+Marker(v.ID)+"%").Scan(&g) == nil {
+		q, args := `SELECT guid FROM vouchers WHERE narration LIKE ? LIMIT 1`, []any{"%" + v.Mark() + "%"}
+		if v.Tag == "" { // older draft without a tag: the date must match too
+			q, args = `SELECT guid FROM vouchers WHERE narration LIKE ? AND date=? LIMIT 1`, append(args, v.Date)
+		}
+		if db.QueryRow(q, args...).Scan(&g) == nil {
 			out[v.ID] = g
 		}
 	}
 	return out
+}
+
+// PostedVoucher returns the number and date of the voucher with this GUID in the local books.
+func PostedVoucher(db *sql.DB, guid string) (number, date, typ string) {
+	db.QueryRow(`SELECT number, date, type FROM vouchers WHERE guid=?`, guid).Scan(&number, &date, &typ)
+	return
 }
 
 // Log appends one line per write to writes.jsonl in the company folder.
@@ -258,8 +306,11 @@ func Discard(db *sql.DB, ids []int64) (int, error) {
 		if err := db.QueryRow(`SELECT status FROM drafts WHERE id=?`, id).Scan(&status); err != nil {
 			return n, fmt.Errorf("draft %d not found", id)
 		}
-		if status != "draft" {
+		if !Open(status) {
 			return n, fmt.Errorf("draft %d is already %s", id, status)
+		}
+		if Unsure(status) {
+			return n, fmt.Errorf("draft %d may already be in Tally: check it with drafts action status before discarding", id)
 		}
 		Mark(db, id, "discarded", "", "")
 		n++

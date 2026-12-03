@@ -23,8 +23,20 @@ type Change struct {
 	Altered bool     `json:"-"`
 }
 
-// Alterable voucher types. Sales/purchase/notes may carry stock lines that the local books do
-// not hold, so altering them here could drop items: alter those in Tally.
+// Marker is the change's tag in Tally (unique even when draft ids restart).
+func (c *Change) Marker() string {
+	if c.After != nil {
+		return c.After.Mark()
+	}
+	return Marker(c.ID)
+}
+
+// Alterable voucher types without asking Tally. Sales/purchase/notes may carry stock lines that
+// the local books do not hold; for those the caller sets Book.StockLines from Tally first
+// (0 = none, so the alter is allowed; -1 = unknown, refused).
+// NeedsStockCheck reports whether altering this base type needs Tally's stock-line count.
+func NeedsStockCheck(base string) bool { return !alterable[base] }
+
 var alterable = map[string]bool{"Payment": true, "Receipt": true, "Journal": true, "Contra": true}
 
 // FindVoucher looks up one voucher in the synced books by type and number (and date if given).
@@ -82,8 +94,12 @@ func (b *Book) NewChange(action string, before Voucher, guid string, after *Vouc
 	switch action {
 	case "cancel", "delete":
 	case "alter":
-		if !alterable[before.Base] {
-			errs = append(errs, fmt.Sprintf("%s vouchers may hold stock lines: alter them in Tally (cancel or delete work here)", before.Type))
+		if !alterable[before.Base] && b.StockLines != 0 {
+			if b.StockLines > 0 {
+				errs = append(errs, fmt.Sprintf("this %s voucher has %d stock-item line(s): alter it in Tally so the items are kept (cancel or delete work here)", before.Type, b.StockLines))
+			} else {
+				errs = append(errs, fmt.Sprintf("could not ask Tally whether this %s voucher has stock-item lines: open Tally and try again, or alter it in Tally", before.Type))
+			}
 			break
 		}
 		if after == nil {
@@ -194,7 +210,7 @@ func SaveChange(db *sql.DB, c *Change) error {
 	}
 	c.ID, _ = res.LastInsertId()
 	if c.After != nil {
-		c.After.ID = c.ID
+		c.After.ID, c.After.Tag = c.ID, NewTag()
 	}
 	b, _ := json.Marshal(c)
 	_, err = db.Exec(`UPDATE drafts SET body=? WHERE id=?`, string(b), c.ID)
