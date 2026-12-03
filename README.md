@@ -4,8 +4,9 @@ A free, open-source MCP server that assists accountants, auditors and business o
 accounting, reconciliation, audit checks and reports on TallyPrime data, through any
 MCP-capable AI app (Claude Desktop, Claude Code and others).
 
-> **Status:** pre-release (0.1.0-dev). Tested by the author on his own clients' data and on a
-> dummy company. Public beta comes next.
+> **Status:** version 0.1.0. Tested by the author on his own clients' data and on a dummy
+> company. The installer is not yet code-signed, so Windows shows an "unknown publisher" warning.
+> Back up your books before turning on posting, and check every result yourself.
 
 **Not affiliated with or endorsed by Tally Solutions Pvt. Ltd. Tally and TallyPrime are
 trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe compatibility.

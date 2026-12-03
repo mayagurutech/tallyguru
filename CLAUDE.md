@@ -204,7 +204,7 @@ Portal data is manual download/upload (direct portal login is out of scope).
   for third-party apps. Open: product name starts with "Tally" (terms grant no trademark rights);
   confidentiality clause wording is broad.
 - [ ] Confirm with ICAI rules that releasing free software is fine for a practising CA
-- [ ] Licence check of every Go dependency (THIRD_PARTY_LICENSES)
+- [x] Licence check of every Go dependency (THIRD_PARTY_LICENSES; re-checked 3 Dec 2026, all BSD/MIT)
 
 ## 10. Working rules for Claude Code
 
