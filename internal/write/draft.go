@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ type Voucher struct {
 	Lines     []Line `json:"lines"`
 	Items     []Item `json:"items,omitempty"`
 	Override  bool   `json:"override_duplicate,omitempty"`
+	Tag       string `json:"tag,omitempty"` // random, set at save: makes the Tally marker unique even if draft ids restart
 }
 
 // Schema for the drafts kept per company.
@@ -225,6 +227,11 @@ func LoadBook(db *sql.DB) (*Book, error) {
 // Check validates a draft. Errors stop it; warnings are shown in the preview.
 // Ledger and voucher type names are corrected to Tally's exact spelling when only the case differs.
 func (b *Book) Check(v *Voucher) (errs, warns []string) {
+	for _, f := range [][2]string{{"narration", v.Narr}, {"reference", v.Reference}, {"party", v.Party}} {
+		if Masked(f[1]) {
+			errs = append(errs, fmt.Sprintf("the %s %q looks like masked text from an earlier answer (XXXX…); send the original numbers", f[0], f[1]))
+		}
+	}
 	// Voucher type
 	if base, ok := b.vtypes[v.Type]; ok {
 		v.Base = base
@@ -617,3 +624,8 @@ func (b *Book) checkStockJournal(v *Voucher) []string {
 	}
 	return errs
 }
+
+var maskedRe = regexp.MustCompile(`X{4,}[0-9]{2,}|XXXX-XXXX-[0-9]{4}`)
+
+// Masked reports text that holds a masked identifier copied back from an answer.
+func Masked(s string) bool { return maskedRe.MatchString(s) }

@@ -105,6 +105,9 @@ func (e *Env) postChange(db *store.DB, id int64, typed string) (string, error) {
 	if err != nil || guid != c.GUID || !sameLines(now.Lines, c.Before.Lines) {
 		return "Not posted: the voucher changed in Tally since the preview. Prepare the change again.", nil
 	}
+	if refuse, pre := e.preflight(label.Company); refuse != "" {
+		return strings.Replace(refuse, "Drafts are kept", "The change draft is kept", 1) + warnLines(pre), nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	var res write.Result

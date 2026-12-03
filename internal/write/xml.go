@@ -15,6 +15,15 @@ const Remark = "Posted via LedgerGuru"
 // Marker is the per-draft tag in the narration, used to find the voucher after posting.
 func Marker(id int64) string { return fmt.Sprintf("[TMG-%d]", id) }
 
+// Mark returns the voucher's marker in Tally: [TMG-<id>-<tag>]. Draft ids restart when a
+// company's local data is rebuilt, so the random tag keeps an old [TMG-2] from matching.
+func (v *Voucher) Mark() string {
+	if v.Tag == "" {
+		return Marker(v.ID)
+	}
+	return fmt.Sprintf("[TMG-%d-%s]", v.ID, v.Tag)
+}
+
 func esc(s string) string {
 	var b strings.Builder
 	xml.EscapeText(&b, []byte(s))
@@ -50,7 +59,7 @@ func (v *Voucher) Narration() string {
 	if n != "" && !strings.HasSuffix(n, ".") {
 		n += "."
 	}
-	return strings.TrimSpace(n + " " + Remark + " " + Marker(v.ID))
+	return strings.TrimSpace(n + " " + Remark + " " + v.Mark())
 }
 
 // VouchersXML builds one import request for a batch of vouchers.

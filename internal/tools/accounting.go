@@ -33,8 +33,8 @@ func Accounting(e *Env) []mcp.Tool {
 				`,"items":{"type":"array","items":{"type":"object","properties":{"item":{"type":"string"},"qty":{"type":"number"},"rate":{"type":"number"},"ledger":{"type":"string"}}}}` +
 				`,"override_duplicate":{"type":"boolean"}},"required":["type","date"]}`),
 			Handler: e.draftVoucher},
-		{Name: "drafts", Description: "Drafts: list (default), discard ids, or post ids to Tally only after the user confirms the preview.",
-			InputSchema: schema(`"action":{"type":"string","enum":["list","post","discard"]}`, idsProp), Handler: e.drafts},
+		{Name: "drafts", Description: "Drafts: list, discard, status, or post ids after the user confirms the preview. Re-post failed ones.",
+			InputSchema: schema(`"action":{"type":"string","enum":["list","post","status","discard"]}`, idsProp), Handler: e.drafts},
 	}
 }
 
@@ -153,7 +153,7 @@ func (e *Env) listDrafts(a map[string]any) (string, error) {
 		return "No drafts waiting.", nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d draft(s) waiting:\nId | Date | What | Party / name | Amount\n", len(ds))
+	fmt.Fprintf(&b, "%d draft(s) open:\nId | Status | Date | What | Party / name | Amount\n", len(ds))
 	for i, d := range ds {
 		if i == e.top(a) {
 			fmt.Fprintf(&b, "... %d more\n", len(ds)-i)
@@ -164,11 +164,11 @@ func (e *Env) listDrafts(a map[string]any) (string, error) {
 			if d.M.Alter {
 				verb = "alter"
 			}
-			fmt.Fprintf(&b, "%d | - | %s %s | %s | -\n", d.ID, verb, strings.ReplaceAll(d.M.Kind, "_", " "), d.M.Name)
+			fmt.Fprintf(&b, "%d | %s | - | %s %s | %s | -\n", d.ID, statusText(d), verb, strings.ReplaceAll(d.M.Kind, "_", " "), d.M.Name)
 			continue
 		}
 		v := d.V
-		fmt.Fprintf(&b, "%d | %s | %s | %s | %s\n", v.ID, v.Date, v.Type, dash(v.Party), amt(v.Total()))
+		fmt.Fprintf(&b, "%d | %s | %s | %s | %s | %s\n", v.ID, statusText(d), v.Date, v.Type, dash(v.Party), amt(v.Total()))
 	}
 	return strings.TrimSpace(b.String()), nil
 }
@@ -201,12 +201,51 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 		db.Close()
 		return "", err
 	}
+	refuse, pre := e.preflight(label.Company)
+	if refuse != "" {
+		db.Close()
+		return refuse + warnLines(pre), nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	var syncErr error
+	var syncRes syncjob.Result
+	resync := func() {
+		syncRes, syncErr = syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: label.Company, Source: label.Source})
+	}
+	// A draft whose earlier post was cut off may already be in Tally: refresh the books and look
+	// for its marker before sending it again, so it is never posted twice.
+	var out []string
+	var unsure []write.Voucher
+	for _, d := range ds {
+		if d.V != nil && write.Unsure(d.Status) {
+			unsure = append(unsure, *d.V)
+		}
+	}
+	already := map[int64]bool{}
+	if len(unsure) > 0 {
+		db.Close()
+		resync()
+		if syncErr != nil {
+			return fmt.Sprintf("Nothing posted: drafts %s may already be in Tally and the books could not be refreshed to check (%v). Try again.", idList(unsure), syncErr), nil
+		}
+		db, err = store.Open(e.Root, label)
+		if err != nil {
+			return "", err
+		}
+		for id, g := range write.FindPosted(db.DB, unsure) {
+			write.Mark(db.DB, id, "posted", g, "found in Tally on re-check")
+			already[id] = true
+			no, dt, _ := write.PostedVoucher(db.DB, g)
+			out = append(out, fmt.Sprintf("Draft %d was already in Tally (no. %s, %s): not posted again.", id, dash(no), dt))
+		}
+	}
 	var ms []write.Master
 	var vs []write.Voucher
 	for _, d := range ds {
 		if d.M != nil {
 			ms = append(ms, *d.M)
-		} else {
+		} else if !already[d.ID] {
 			vs = append(vs, *d.V)
 		}
 	}
@@ -233,8 +272,6 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 		return "Nothing posted. Fix or discard:\n- " + strings.Join(bad, "\n- "), nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-	defer cancel()
 	post := func(body string) (write.Result, error) {
 		var res write.Result
 		err := e.Tally.Do(ctx, body, func(r io.Reader) error {
@@ -243,12 +280,6 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 			return e2
 		})
 		return res, err
-	}
-	var out []string
-	var syncErr error
-	var syncRes syncjob.Result
-	resync := func() {
-		syncRes, syncErr = syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: label.Company, Source: label.Source})
 	}
 
 	// 1. Masters, one request each so each result is known.
@@ -266,7 +297,11 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 			mOK = append(mOK, fmt.Sprint(m.ID))
 			write.Log(dir, map[string]any{"action": "master", "draft": m, "company": label.Company})
 		} else {
-			write.Mark(db2.DB, m.ID, "failed", "", msg)
+			st := "failed" // Tally answered and refused
+			if err != nil {
+				st, msg = "unknown", "no reply from Tally: "+msg // may or may not have reached Tally
+			}
+			write.Mark(db2.DB, m.ID, st, "", msg)
 			mBad = append(mBad, fmt.Sprintf("%d (%s)", m.ID, msg))
 			write.Log(dir, map[string]any{"action": "master_failed", "draft": m, "reply": msg, "company": label.Company})
 		}
@@ -298,18 +333,42 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 			}
 			vs = keep
 		}
-		db.Close()
 		var replies []string
+		why := map[int64]string{}  // per-draft outcome when not found after the sync: "status|reason"
+		unsent := map[int64]bool{} // never sent: back to draft
 		for i := 0; i < len(vs); i += BatchSize {
-			res, err := post(write.VouchersXML(label.Company, vs[i:min(i+BatchSize, len(vs))]))
+			batch := vs[i:min(i+BatchSize, len(vs))]
+			for _, v := range batch {
+				write.Mark(db.DB, v.ID, "sending", "", "post started "+time.Now().Format("02 Jan 15:04"))
+			}
+			res, err := post(write.VouchersXML(label.Company, batch))
+			n := i/BatchSize + 1
+			switch {
+			case err != nil:
+				r := fmt.Sprintf("batch %d: no reply from Tally (%v)", n, err)
+				replies = append(replies, r)
+				for _, v := range batch {
+					why[v.ID] = "unknown|" + r
+				}
+				for _, v := range vs[i+len(batch):] {
+					unsent[v.ID] = true
+				}
+			case res.Errors+res.Exceptions > 0:
+				r := fmt.Sprintf("batch %d: %s", n, res)
+				replies = append(replies, r)
+				for _, v := range batch {
+					why[v.ID] = "failed|" + r
+				}
+			default:
+				for _, v := range batch {
+					why[v.ID] = "unknown|Tally accepted the batch (" + res.String() + ") but the voucher was not found after the refresh"
+				}
+			}
 			if err != nil {
-				replies = append(replies, fmt.Sprintf("batch %d: %v", i/BatchSize+1, err))
 				break
 			}
-			if res.Errors+res.Exceptions > 0 {
-				replies = append(replies, fmt.Sprintf("batch %d: %s", i/BatchSize+1, res))
-			}
 		}
+		db.Close()
 		if len(vs) > 0 {
 			resync()
 			db, err = store.Open(e.Root, label)
@@ -317,28 +376,56 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 				return "", err
 			}
 			found := write.FindPosted(db.DB, vs)
-			var ok, failed []string
+			if syncErr != nil { // books not refreshed: nothing can be confirmed either way
+				for _, v := range vs {
+					if !unsent[v.ID] {
+						why[v.ID] = "unknown|books not refreshed after posting (" + syncErr.Error() + ")"
+					}
+				}
+			}
+			var ok, failed, unknown, kept []string
 			for _, v := range vs {
+				if unsent[v.ID] {
+					write.Mark(db.DB, v.ID, "draft", "", "not sent: an earlier batch got no reply")
+					kept = append(kept, fmt.Sprint(v.ID))
+					continue
+				}
 				if g, hit := found[v.ID]; hit {
 					write.Mark(db.DB, v.ID, "posted", g, "")
 					ok = append(ok, fmt.Sprint(v.ID))
 					write.Log(dir, map[string]any{"action": "create", "draft": v, "guid": g, "company": label.Company})
 				} else {
-					msg := strings.Join(replies, "; ")
-					write.Mark(db.DB, v.ID, "failed", "", msg)
-					failed = append(failed, fmt.Sprint(v.ID))
-					write.Log(dir, map[string]any{"action": "create_failed", "draft": v, "reply": msg, "company": label.Company})
+					st, msg, _ := strings.Cut(why[v.ID], "|")
+					write.Mark(db.DB, v.ID, st, "", msg)
+					if st == "failed" {
+						failed = append(failed, fmt.Sprint(v.ID))
+					} else {
+						unknown = append(unknown, fmt.Sprint(v.ID))
+					}
+					write.Log(dir, map[string]any{"action": "create_" + st, "draft": v, "reply": msg, "company": label.Company})
 				}
 			}
 			db.Close()
 			s := fmt.Sprintf("Vouchers posted %d of %d.", len(ok), len(vs))
 			if len(failed) > 0 {
-				s += fmt.Sprintf(" Not posted: %s. Tally said: %s", strings.Join(failed, ", "), dash(strings.Join(replies, "; ")))
+				s += fmt.Sprintf("\nRefused by Tally (drafts kept; fix and post again): %s.", strings.Join(failed, ", "))
+			}
+			if len(unknown) > 0 {
+				s += fmt.Sprintf("\nUnknown, check (drafts %s): not confirmed in Tally. Run drafts action status first; posting them again re-checks Tally, so they are never doubled.", strings.Join(unknown, ", "))
+			}
+			if len(kept) > 0 {
+				s += fmt.Sprintf("\nNot sent (still drafts): %s.", strings.Join(kept, ", "))
+			}
+			if len(replies) > 0 {
+				s += "\nTally said: " + strings.Join(replies, "; ")
 			}
 			out = append(out, s)
 		}
 	}
 	out = append([]string{label.Company + ":"}, out...)
+	for _, w := range pre {
+		out = append(out, "Warning: "+w)
+	}
 	if syncErr != nil {
 		out = append(out, fmt.Sprintf("Warning: local books not refreshed (%v); run sync_now.", syncErr))
 	} else if syncRes.Mode != "" {
@@ -370,8 +457,102 @@ func (e *Env) drafts(a map[string]any) (string, error) {
 	switch str(a, "action") {
 	case "post":
 		return e.postDrafts(a)
+	case "status":
+		return e.draftStatus(a)
 	case "discard":
 		a["discard"] = str(a, "ids")
 	}
 	return e.listDrafts(a)
+}
+
+func statusText(d write.Draft) string {
+	switch {
+	case d.Status == "draft" || d.Status == "":
+		return "draft"
+	case write.Unsure(d.Status):
+		return "unknown, check"
+	case d.Msg != "":
+		return d.Status + " (" + d.Msg + ")"
+	}
+	return d.Status
+}
+
+func warnLines(ws []string) string {
+	s := ""
+	for _, w := range ws {
+		s += "\nWarning: " + w
+	}
+	return s
+}
+
+func idList(vs []write.Voucher) string {
+	var s []string
+	for _, v := range vs {
+		s = append(s, fmt.Sprint(v.ID))
+	}
+	return strings.Join(s, ", ")
+}
+
+// draftStatus reports each draft as draft, posted (voucher no.), failed (reason) or unknown.
+// Drafts that may be in Tally are checked by refreshing the books and looking for their marker.
+func (e *Env) draftStatus(a map[string]any) (string, error) {
+	ids, err := write.IDs(a["ids"])
+	if err != nil {
+		return "", err
+	}
+	db, err := e.openWrite(a)
+	if err != nil {
+		return "", err
+	}
+	label := db.Label
+	var check []write.Voucher
+	for _, id := range ids {
+		st, _, _, err := write.Status(db.DB, id)
+		if err != nil {
+			db.Close()
+			return "", err
+		}
+		if st == "failed" || write.Unsure(st) {
+			if ds, err := write.Load(db.DB, []int64{id}); err == nil && ds[0].V != nil {
+				check = append(check, *ds[0].V)
+			}
+		}
+	}
+	note := ""
+	if len(check) > 0 && e.Tally != nil && label.Source == store.Live {
+		db.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		_, serr := syncjob.Run(ctx, e.Tally, syncjob.Job{Root: e.Root, Company: label.Company, Source: label.Source})
+		cancel()
+		if db, err = store.Open(e.Root, label); err != nil {
+			return "", err
+		}
+		if serr != nil {
+			note = fmt.Sprintf("\nCould not check Tally (%v): unknown drafts stay unknown.", serr)
+		} else {
+			for id, g := range write.FindPosted(db.DB, check) {
+				write.Mark(db.DB, id, "posted", g, "found in Tally on re-check")
+			}
+			for _, v := range check {
+				if st, _, _, _ := write.Status(db.DB, v.ID); write.Unsure(st) {
+					write.Mark(db.DB, v.ID, "failed", "", "not found in Tally after a refresh: safe to post again")
+				}
+			}
+		}
+	}
+	defer db.Close()
+	var b strings.Builder
+	b.WriteString("Id | Status | Detail")
+	for _, id := range ids {
+		st, g, msg, _ := write.Status(db.DB, id)
+		switch {
+		case st == "posted" && g != "":
+			no, dt, typ := write.PostedVoucher(db.DB, g)
+			msg = fmt.Sprintf("%s no. %s, %s (Tally id %s)", typ, dash(no), dt, g)
+		case write.Unsure(st):
+			st = "unknown, check"
+		}
+		fmt.Fprintf(&b, "\n%d | %s | %s", id, st, dash(msg))
+	}
+	return b.String() + note, nil
 }
