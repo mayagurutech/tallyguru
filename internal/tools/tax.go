@@ -32,7 +32,7 @@ func gstSeries(db *store.DB, a map[string]any) (gstin string, sr report.Series, 
 	if s != "" {
 		db.SetMeta("gst_series:"+gstin, s)
 	} else if s, _ = db.Meta("gst_series:" + gstin); s == "" {
-		return "", nil, fmt.Errorf("no voucher series saved for %s: give series (voucher-number prefixes or voucher types, e.g. VKG, VKGN, VKGCN)", gstin)
+		return "", nil, fmt.Errorf("no voucher series saved for %s: give series (voucher-number prefixes or voucher types, e.g. INV, CN, DN)", gstin)
 	}
 	return gstin, report.ParseSeries(s), nil
 }
