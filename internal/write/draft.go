@@ -155,6 +155,9 @@ type Book struct {
 	vtypes             map[string]string // type -> base
 	items              map[string]string // stock item -> base unit
 	companyState, from string
+	// StockLines of the voucher being altered, from Tally: -1 unknown (alter of sales,
+	// purchase or notes refused), 0 none, >0 has items.
+	StockLines int
 }
 
 type ledgerInfo struct {
@@ -164,7 +167,7 @@ type ledgerInfo struct {
 
 // LoadBook reads masters needed for checks.
 func LoadBook(db *sql.DB) (*Book, error) {
-	b := &Book{db: db, ledgers: map[string]ledgerInfo{}, lower: map[string]string{}, vtypes: map[string]string{}, items: map[string]string{}}
+	b := &Book{db: db, ledgers: map[string]ledgerInfo{}, lower: map[string]string{}, vtypes: map[string]string{}, items: map[string]string{}, StockLines: -1}
 	anc := map[string]map[string]bool{}
 	rows, err := db.Query(`SELECT name, ancestor FROM group_anc`)
 	if err != nil {
@@ -446,6 +449,25 @@ func (b *Book) gstWarnings(v *Voucher) []string {
 	if igst == 0 && local == 0 {
 		return nil
 	}
+	// Taxable = sales, purchase, income, expense, asset or stock lines. A voucher with none is a
+	// tax payment or set-off (GST ledgers against bank, cash, capital or the electronic ledgers):
+	// the portal pays unevenly across heads, so rate and CGST=SGST checks do not apply.
+	for _, l := range v.Lines {
+		x := b.ledgers[l.Ledger]
+		if x.party || x.cash || x.bank || x.tax != "" || strings.EqualFold(x.parent, "Duties & Taxes") {
+			continue
+		}
+		switch x.flag {
+		case "sales", "purchase", "income", "expense", "fixed asset", "stock", "salary", "": // "" = not mapped yet
+			taxable += abs(l.Amount)
+		}
+	}
+	for _, it := range v.Items {
+		taxable += abs(it.Amount)
+	}
+	if taxable == 0 {
+		return nil
+	}
 	var w []string
 	if b.companyState == "" {
 		w = append(w, "company state not set in Tally: IGST vs CGST+SGST not checked")
@@ -465,17 +487,6 @@ func (b *Book) gstWarnings(v *Voucher) []string {
 		case !gst.SameState(st, b.companyState) && local > 0:
 			w = append(w, fmt.Sprintf("CGST+SGST charged but the party is in %s, company in %s", st, b.companyState))
 		}
-	}
-	// Tax vs taxable: taxable = sales/purchase/income/expense lines (not party, tax, cash, bank).
-	for _, l := range v.Lines {
-		x := b.ledgers[l.Ledger]
-		if x.party || x.cash || x.bank || x.tax != "" || strings.EqualFold(x.parent, "Duties & Taxes") {
-			continue
-		}
-		taxable += abs(l.Amount)
-	}
-	for _, it := range v.Items {
-		taxable += abs(it.Amount)
 	}
 	tax := igst + local
 	if taxable > 0 {

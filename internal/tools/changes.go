@@ -11,6 +11,7 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/syncjob"
+	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/write"
 )
 
@@ -64,6 +65,15 @@ func (e *Env) changeVoucher(a map[string]any) (string, error) {
 			return "", err
 		}
 		after = &v
+	}
+	if after != nil && write.NeedsStockCheck(before.Base) && e.Tally != nil && db.Label.Source == store.Live {
+		if t, err := time.Parse(time.DateOnly, before.Date); err == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			if n, err := tally.StockLines(ctx, e.Tally, db.Label.Company, guid, t); err == nil {
+				bk.StockLines = n
+			}
+			cancel()
+		}
 	}
 	c, errs, warns := bk.NewChange(str(a, "action"), before, guid, after)
 	if len(errs) > 0 {
@@ -136,13 +146,13 @@ func (e *Env) postChange(db *store.DB, id int64, typed string) (string, error) {
 	case "cancel":
 		done = n == 1 && cancelled == 1
 	case "alter":
-		done = n == 1 && strings.Contains(narr, write.Marker(c.ID))
+		done = n == 1 && strings.Contains(narr, c.Marker())
 	}
 	entry := map[string]any{"action": c.Action, "guid": c.GUID, "before": c.Before, "after": c.After, "reply": res.String(), "company": label.Company}
 	if !done && c.Action == "alter" {
 		// A failed alter can still create a new voucher in Tally: find it by the marker and say so.
 		var typ, num, g string
-		if db.QueryRow(`SELECT type, number, guid FROM vouchers WHERE narration LIKE ? AND guid<>?`, "%"+write.Marker(c.ID)+"%", c.GUID).Scan(&typ, &num, &g) == nil {
+		if db.QueryRow(`SELECT type, number, guid FROM vouchers WHERE narration LIKE ? AND guid<>?`, "%"+c.Marker()+"%", c.GUID).Scan(&typ, &num, &g) == nil {
 			write.Mark(db.DB, c.ID, "failed", g, "created new voucher instead of altering")
 			entry["action"], entry["stray_guid"] = "alter_failed_created_new", g
 			write.Log(dir, entry)

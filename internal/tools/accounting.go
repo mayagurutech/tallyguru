@@ -24,7 +24,7 @@ const idsProp = `"ids":{"type":"string","description":"e.g. 3, 5-7"}`
 func Accounting(e *Env) []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "draft_voucher",
-			Description: "Prepare a voucher (not posted): checks it, returns preview + draft id. lines [{ledger, dr|cr}] in rupees; items for item invoice or stock journal (qty<0 = out).",
+			Description: "Prepare a voucher (not posted): checks, preview, draft id. lines [{ledger, dr|cr}] in rupees; items for item invoice or stock journal (qty<0 = out).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 				`,"type":{"type":"string","description":"Payment, Receipt, Journal, Contra, Sales, Purchase, Credit Note..."}` +
 				`,"date":{"type":"string"},"party":{"type":"string"},"reference":{"type":"string","description":"Bill no."}` +
@@ -41,7 +41,7 @@ func Accounting(e *Env) []mcp.Tool {
 // Masters returns the master create/alter tool (drafts post through post_drafts).
 func Masters(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "draft_master",
-		Description: "Prepare a master create/alter (not posted); returns preview + draft id. Alter changes only the fields given.",
+		Description: "Prepare a master create/alter (not posted): preview, draft id. Alter changes only fields given.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"kind":{"type":"string","enum":["ledger","group","stock_item","unit","cost_centre"]},"action":{"type":"string","enum":["create","alter"]}` +
 			`,"name":{"type":"string"},"new_name":{"type":"string"},"parent":{"type":"string"},"opening_dr":{"type":"number"},"opening_cr":{"type":"number"}` +
@@ -456,13 +456,14 @@ func (e *Env) drafts(a map[string]any) (string, error) {
 	}
 	switch str(a, "action") {
 	case "post":
-		return e.postDrafts(a)
+		return e.posts.run("posting drafts "+str(a, "ids"), func() (string, error) { return e.postDrafts(a) })
 	case "status":
-		return e.draftStatus(a)
+		return e.posts.run("checking drafts "+str(a, "ids"), func() (string, error) { return e.draftStatus(a) })
 	case "discard":
 		a["discard"] = str(a, "ids")
 	}
-	return e.listDrafts(a)
+	s, err := e.listDrafts(a)
+	return e.posts.take() + s, err
 }
 
 func statusText(d write.Draft) string {

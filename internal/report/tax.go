@@ -20,7 +20,12 @@ func (m GSTMonth) Net() int64 { return m.Output + m.RCM - m.Input }
 // notes reduce it); one touching an expense, purchase or fixed-asset ledger is a purchase
 // (input; debit notes reduce it). Other vouchers on GST ledgers (set-off journals, challans,
 // transfers) are settlements. tagged is the number of GST-tagged ledgers (0: no mapping).
-func GSTSummary(db *sql.DB, p Period) (ms []GSTMonth, tagged int, err error) {
+func GSTSummary(db *sql.DB, p Period, series ...Series) (ms []GSTMonth, tagged int, err error) {
+	var sr Series
+	if len(series) > 0 {
+		sr = series[0]
+	}
+	cond, cargs := sr.SQL("v", 3) // ?1, ?2 are the period
 	db.QueryRow(`SELECT COUNT(*) FROM ledger_map WHERE family='tax' AND (tag LIKE '%gst%' OR tag LIKE 'cess%')`).Scan(&tagged)
 	rows, err := db.Query(`
 		WITH tl AS (SELECT l.name, m.tag FROM ledgers l JOIN ledger_map m ON m.guid=l.guid AND m.family='tax'
@@ -33,14 +38,14 @@ func GSTSummary(db *sql.DB, p Period) (ms []GSTMonth, tagged int, err error) {
 		                           WHEN l.parent IN (SELECT name FROM cost) THEN 1 ELSE 0 END k FROM ledgers l),
 		-- Only vouchers in the period that touch a GST ledger.
 		gv AS (SELECT DISTINCT vl.voucher_guid g FROM vlines vl JOIN tl ON tl.name=vl.ledger
-		       JOIN vouchers v ON v.guid=vl.voucher_guid WHERE substr(v.date,1,7) BETWEEN ?1 AND ?2),
+		       JOIN vouchers v ON v.guid=vl.voucher_guid WHERE substr(v.date,1,7) BETWEEN ?1 AND ?2 AND `+cond+`),
 		side AS (SELECT vl.voucher_guid g, MAX(lk.k) s FROM vlines vl JOIN lk ON lk.name=vl.ledger
 		         WHERE vl.voucher_guid IN (SELECT g FROM gv) GROUP BY vl.voucher_guid)
 		SELECT substr(v.date,1,7), tl.tag, side.s, SUM(vl.amount)
 		FROM vlines vl JOIN acct_vouchers v ON v.guid=vl.voucher_guid JOIN tl ON tl.name=vl.ledger
 		JOIN side ON side.g=vl.voucher_guid
 		WHERE v.cancelled=0 AND substr(v.date,1,7) BETWEEN ?1 AND ?2
-		GROUP BY 1, 2, 3 ORDER BY 1`, p.From, p.To)
+		GROUP BY 1, 2, 3 ORDER BY 1`, append([]any{p.From, p.To}, cargs...)...)
 	if err != nil {
 		return nil, tagged, err
 	}

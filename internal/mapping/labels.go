@@ -36,6 +36,8 @@ var Label = map[string]string{
 	"exempt":        "No GST charged (exempt / nil rated)",
 	"non-gst":       "Outside GST: salary, interest, fuel, electricity",
 
+	"cgst": "CGST, input and output in one ledger", "sgst": "SGST, input and output in one ledger",
+	"igst": "IGST, input and output in one ledger", "cess": "Cess, input and output in one ledger",
 	"cgst input": "CGST input (on purchases)", "sgst input": "SGST input (on purchases)",
 	"igst input": "IGST input (on purchases)", "cess input": "Cess input (on purchases)",
 	"cgst output": "CGST output (on sales)", "sgst output": "SGST output (on sales)",

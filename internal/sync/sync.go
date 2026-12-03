@@ -50,13 +50,23 @@ func (e *Engine) Smart(ctx context.Context, o Options, co tally.Company) (Stats,
 		return Stats{}, "unchanged", nil
 	}
 	mode := "full"
-	if prevV > 0 && tb == "ok" {
-		switch delta := co.AltVchID - prevV; {
-		case delta == 0:
-			o.SkipVouchers, mode = true, "masters only"
-		case delta > 0 && delta <= MaxQuickChanges:
-			o.ChangedSince, mode = prevV, "quick"
-		}
+	why := ""
+	switch delta := co.AltVchID - prevV; {
+	case prevV == 0:
+		why = "first sync of this company on this PC (or its local data was reset or rebuilt)"
+	case tb != "ok":
+		why = "the last trial-balance check did not match Tally (" + tb + ")"
+	case delta == 0:
+		o.SkipVouchers, mode = true, "masters only"
+	case delta > 0 && delta <= MaxQuickChanges:
+		o.ChangedSince, mode = prevV, "quick"
+	case delta < 0:
+		why = "Tally's change counter went back (company restored from a backup or re-created)"
+	default:
+		why = fmt.Sprintf("%d changes in Tally since the last sync, more than the quick path takes (%d)", delta, MaxQuickChanges)
+	}
+	if why != "" && o.Progress != nil {
+		o.Progress("Full read of every month, because: " + why + ". Months unchanged in Tally only cost a short ID check.")
 	}
 	st, err := e.Run(ctx, o)
 	if err != nil {
@@ -227,7 +237,8 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 		st.Fetched += n
 		say("changed vouchers fetched: %d", n)
 	}
-	for _, p := range chunks {
+	t1 := time.Now()
+	for i, p := range chunks {
 		if err := ctx.Err(); err != nil {
 			return st, err
 		}
@@ -240,7 +251,11 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 		st.Fetched += f
 		st.Deleted += d
 		_, peak := metrics.RSS()
-		say("%s: %d fetched, %d deleted (RAM peak %.1f MB)", p.From.Format("Jan 2006")+weekSuffix(o.Weekly, p), f, d, peak)
+		left := ""
+		if done := i + 1; done >= 3 && done < len(chunks) {
+			left = fmt.Sprintf(", about %s left", (time.Since(t1)/time.Duration(done)*time.Duration(len(chunks)-done)).Round(time.Second))
+		}
+		say("%s (%d of %d%s): %d fetched, %d deleted (RAM peak %.1f MB)", p.From.Format("Jan 2006")+weekSuffix(o.Weekly, p), i+1, len(chunks), left, f, d, peak)
 	}
 	t0 := time.Now()
 	if n, err := e.DB.ResolveNames(); err != nil {

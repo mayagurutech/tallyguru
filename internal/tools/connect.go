@@ -28,6 +28,7 @@ type bgSync struct {
 	company string
 	last    string // latest progress line
 	result  string // summary when done
+	why     string // why a full read runs (kept beside the month-by-month line)
 	res     syncjob.Result
 	err     error
 	started time.Time
@@ -50,7 +51,11 @@ func (b *bgSync) view(company string) (running bool, text string) {
 		return false, ""
 	}
 	if b.running {
-		return true, fmt.Sprintf("Sync of %s running for %s: %s", b.company, time.Since(b.started).Round(time.Second), b.last)
+		s := fmt.Sprintf("Sync of %s running for %s: %s", b.company, time.Since(b.started).Round(time.Second), b.last)
+		if b.why != "" && b.why != b.last {
+			s += "\n" + b.why
+		}
+		return true, s
 	}
 	return false, b.result
 }
@@ -82,7 +87,7 @@ func (e *Env) startSync(company string, full bool, from string) bool {
 		return false
 	}
 	done := make(chan struct{})
-	bg.running, bg.company, bg.last, bg.result, bg.started, bg.done = true, company, "starting", "", time.Now(), done
+	bg.running, bg.company, bg.last, bg.result, bg.started, bg.done, bg.why = true, company, "starting", "", time.Now(), done, ""
 	bg.res, bg.err = syncjob.Result{}, nil
 	bg.mu.Unlock()
 	c, root := e.Tally, e.Root
@@ -91,7 +96,15 @@ func (e *Env) startSync(company string, full bool, from string) bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 		defer cancel()
 		res, err := runSync(ctx, c, syncjob.Job{Root: root, Company: company, Source: store.Live, Full: full, From: from,
-			Progress: func(s string) { bg.mu.Lock(); bg.last = strings.TrimSpace(s); bg.mu.Unlock() }})
+			Progress: func(s string) {
+				s = strings.TrimSpace(s)
+				bg.mu.Lock()
+				if strings.HasPrefix(s, "Full read") {
+					bg.why = s
+				}
+				bg.last = s
+				bg.mu.Unlock()
+			}})
 		bg.mu.Lock()
 		defer bg.mu.Unlock()
 		bg.running, bg.res, bg.err = false, res, err

@@ -98,3 +98,26 @@ Done in code, unit-tested (`go test ./...` passes). Not yet tested live on TEST 
 Found during the test and fixed: draft ids restart when a company's local data is rebuilt. TEST MCP's drafts table was empty, but Tally already held a July voucher tagged `[TMG-2]`, so a re-check would have taken that old voucher for the new draft 2.
 The marker is now `[TMG-<id>-<6 random hex>]`. Older drafts without the random part are matched on marker plus date.
 The empty drafts table also points to item 11: local data was rebuilt at some point, and the cause is still to find.
+
+## Batch B and C results (3 Dec 2026)
+
+Unit tests pass (`go test ./...`). Tool tokens: accountant with entry ~1,498 (limit 1,500), all ~2,370.
+
+| # | Done | Live check |
+|---|---|---|
+| A+ | Change drafts use the unique `[TMG-<id>-<random>]` tag too | Alter of TEST MCP Sales 1 confirmed by its tag |
+| 6 | Sales, purchase and note vouchers: Tally is asked for that voucher's stock-item lines (one-day, one-voucher request). An alter is allowed when there are none, refused when there are some, and refused when Tally can't be asked | Sales 1 on TEST MCP altered; TB matches |
+| 7 | Combined tags `cgst`, `sgst`, `igst`, `cess`; one-ledger books get these as the suggestion. The GST report error says which tag to set; `mapping_status` shows "GST report: ready/not ready" | Multifruit's GST report runs. The field failure was probably from before mapping or from the local data reset (see 11) |
+| 8 | `run_report gst` with `gstin` + `series` (number prefixes or voucher types). The pairing is saved in that company's local data, so `gstin` alone works next time. VKG matches VKG174 and VKG/175, not VKGN12 | Multifruit 23AAEFV6617J1Z1 = VKG, VKGN, VKGCN: output ₹1,20,733.94 for FY 2026-27 to date. Its tax payments aren't in those series, so set-off/paid shows 0 |
+| 9 | `ledger_balance`: `from`, `to` (date or month), `type`, `entries` up to 500. It always says "Showing N of M" or "All M" | Sep 2026 HDFC: "All 2 matching entries" |
+| 12 | `run_report name=voucher` (type + number, date in `from`): every line with group and Dr/Cr | VKG174 and TEST MCP Sales 1 |
+| 10 | GST rate and CGST=SGST checks are skipped when a voucher has no sales, purchase, income, expense, asset or stock line (tax payments and set-offs) | Unit test |
+| 11 | Sync says why it does a full read (first sync or reset data, TB mismatch, counter went back, too many changes). Progress shows "Jul 2021 (96 of 160, about 2m10s left)", and `sync_status` keeps the reason beside the month line | Not run live: needs a full sync |
+| 13 | Excel: empty cells are written, so every row has every column | Unit tests |
+| 14 | `drafts` post and status answer within 45 s. Longer runs carry on in the background, the result shows on the next `drafts` call, and a second post meanwhile is refused | Unit test |
+| 15 | `sync_status` authorisation line in plain words; post replies give Tally's answer or "no reply from Tally (reason)" | TEST MCP |
+
+Cause of the reset (item 11): only the panel's "forget company", `tallyguru forget`, or a change of the company's GSTIN (the data folder name holds it) start a new local database.
+Which of these happened to TEST MCP is unknown. The unique tag makes a reset harmless for posting.
+
+Still open: the wrong-company check isn't tested live (it would need a post to a company other than TEST MCP); the GSTIN filter covers the GST report only (not run_audit or company_list); and a release so the installed copy gets these changes.

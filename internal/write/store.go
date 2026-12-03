@@ -2,8 +2,8 @@ package write
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,9 +22,7 @@ func Save(db *sql.DB, v *Voucher) error {
 		return err
 	}
 	v.ID, _ = res.LastInsertId()
-	var r [3]byte
-	rand.Read(r[:])
-	v.Tag = hex.EncodeToString(r[:])
+	v.Tag = NewTag()
 	b, _ := json.Marshal(v)
 	_, err = db.Exec(`UPDATE drafts SET body=? WHERE id=?`, string(b), v.ID)
 	return err
@@ -63,6 +61,13 @@ func decode(id int64, kind, body string) (Draft, error) {
 	}
 	d.V = &Voucher{}
 	return d, json.Unmarshal([]byte(body), d.V)
+}
+
+// NewTag returns 6 random hex characters for a draft's Tally marker.
+func NewTag() string {
+	var r [3]byte
+	rand.Read(r[:])
+	return hex.EncodeToString(r[:])
 }
 
 // Load returns drafts by ID that are still waiting to be posted.
