@@ -20,6 +20,9 @@ trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe 
 - **Reads your books safely.** It reads TallyPrime month by month, one small request at a time,
   into a local database on your PC, so Tally doesn't hang even on large companies. It checks the
   trial balance against Tally after every sync.
+- **Stays in step with Tally by itself.** Before answering, it asks Tally what changed and reads
+  only that: new or edited vouchers, and new or renamed ledgers. A ledger you just created in Tally
+  can be used in an entry straight away.
 - **Answers with few tokens.** The server does the maths and sends the AI short tables, not raw
   entries. Full detail goes to Excel on your PC.
 - **Reports:** trial balance, ledgers, outstanding, P&L and Balance Sheet (Tally and Schedule III
@@ -29,21 +32,26 @@ trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe 
   deducted, related parties, negative cash, suspense, duplicates, round sums, Sunday entries, old
   debtors, invalid GSTINs, IGST vs state, foreign parties. One Excel file with Summary, Issues and
   Working.
-- **Entry, only when you switch it on:**
+- **Entry** (on by default; switch any part off in Features):
   - every voucher type (accounting and item invoice);
   - masters;
-  - alter, cancel and delete;
+  - alter, cancel and delete, one voucher or many at once: one preview, the words typed once,
+    and only the changed months read again afterwards;
   - bulk import of entries the AI reads from your files;
   - bank statement checks, matching and the bank reconciliation statement;
   - a per-client memory of your own ledger rules.
 - **Everything from your AI app's chat** (Claude Code, Antigravity or any other MCP app),
   including the yearly authorisation and allowing posting. An optional control panel (a local
   page in your browser) covers setup, features, companies, mapping, drafts and rules.
+- **Privacy options:** masking of PAN, phone, bank account and Aadhaar numbers (off by default,
+  so bank ledger names can be used in entries) and privacy mode (party names as codes).
+- **Updates itself** quietly from this repository's Releases, checked against the published
+  checksum, only while your AI app is not using it.
 
 ## What it never does
 
 - It sends nothing to the author or to any cloud. There is no telemetry. The only outside request
-  is the optional "check for a new version" button, which reads GitHub's public release page.
+  is the update check, which reads GitHub's public release page and sends nothing about you.
 - It reads only Tally. Portal files and statements are read by your AI app, not by this tool.
 - It never posts an entry without a preview that you confirm. Alter, cancel and delete need a typed
   word. Writing to a real client is off until you allow it for that company.
