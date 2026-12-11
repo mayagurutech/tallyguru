@@ -1,10 +1,12 @@
 # LedgerGuru – MCP for TallyPrime
 
-A free, open-source MCP server that assists accountants, auditors and business owners with
-accounting, reconciliation, audit checks and reports on TallyPrime data, through any
-MCP-capable AI app (Claude Desktop, Claude Code and others).
+A free, open-source MCP (Model Context Protocol) server for TallyPrime. It lets any MCP-capable
+AI app (Claude Desktop, Claude Code, Antigravity and others) assist accountants, chartered
+accountants, auditors and business owners in India with accounting, voucher entry, GST and TDS
+checks, bank reconciliation, audit checks and financial reports from their Tally data. Everything
+runs on your own Windows PC: one small program, a local database, no cloud and no telemetry.
 
-> **Status:** version 0.1.0. Tested by the author on his own clients' data and on a dummy
+> **Status:** version 0.1.x. Tested by the author on his own clients' data and on a dummy
 > company. The installer is not yet code-signed, so Windows shows an "unknown publisher" warning.
 > Back up your books before turning on posting, and check every result yourself.
 
