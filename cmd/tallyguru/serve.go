@@ -34,11 +34,7 @@ func buildServer(root string) (*mcp.Server, error) {
 	s := &mcp.Server{Name: "ledgerguru", Version: version,
 		Instructions: i18n.T(i18n.Of(cfg.Language), "ai_instructions")}
 	startupEnv = env
-	env.Ask = s.Elicit // the authorisation form goes to the user, not the AI
-	if confirmDialog != nil {
-		env.Confirm = confirmDialog // Windows: a Yes/No box at this PC (Claude Code's desktop app closed forms unseen)
-	}
-	env.OpenPanel = func() error { return startDetached("-data", root, "-here", "ui") }
+	// Everything is confirmed in the AI app's chat (11 Dec 2026): no dialog, form or panel.
 	if cfg.Mask {
 		s.Filter = mask.Text // PAN, Aadhaar, mobile, bank a/c masked in every answer
 	}

@@ -189,17 +189,26 @@ func AnnualAnyText(lang string) (notice, declaration, disclaimer string) {
 	return i18n.T(L, "notice"), i18n.T(L, "any_declaration_all"), i18n.T(L, "disclaimer")
 }
 
-// RecordAnnualClicked records the yearly declaration accepted with Yes in the dialog shown at
-// this PC (author's choice, 21 Nov 2026: a click instead of typed words).
-func RecordAnnualClicked(root string, now time.Time) error {
+// RecordAnnualChat records the yearly declaration (own businesses or written authorisation, one
+// text) from the words the user typed in the AI app's chat (author's choice, 11 Dec 2026:
+// everything from the AI app; earlier a Yes click in a Windows dialog).
+func RecordAnnualChat(root, typed string, now time.Time) error {
 	cfg, _ := config.Load(root)
+	L := i18n.Of(cfg.Language)
+	ok := false
+	for _, w := range i18n.ConfirmWords[L] {
+		ok = ok || strings.EqualFold(strings.TrimSpace(typed), w)
+	}
+	if !ok {
+		return fmt.Errorf("%s", i18n.T(L, "not_accepted"))
+	}
 	box, err := crypt.LoadOrCreate(root)
 	if err != nil {
 		return err
 	}
 	n, d, _ := AnnualAnyText(cfg.Language)
 	r := auth.Record{Company: auth.AllCompanies, Kind: auth.Self, FY: auth.FY(now), AcceptedAt: now,
-		NoticeLang: string(i18n.Of(cfg.Language)), NoticeSHA256: auth.Sum([]byte(n + "\n" + d)),
-		Basis: "Yes clicked in the Windows dialog"}
+		NoticeLang: string(L), NoticeSHA256: auth.Sum([]byte(n + "\n" + d)),
+		Basis: "typed by the user in the AI app"}
 	return AnnualStore(root, box).Add(r, nil)
 }

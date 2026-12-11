@@ -28,13 +28,6 @@ type Env struct {
 	Box   *crypt.Box
 	Now   func() time.Time
 	Tally *tally.Client // nil: never contact Tally (tests, backups)
-	// Ask shows the user a form through the AI app (MCP elicitation); nil or mcp.ErrNoElicit:
-	// the app cannot, and OpenPanel (if set) opens the control panel instead.
-	Ask       func(message string, schema json.RawMessage) (mcp.Elicitation, error)
-	OpenPanel func() error
-	// Confirm shows a Yes/No dialog on this PC, straight to the person (Windows); when set it
-	// is used instead of Ask for the yearly authorisation and for allowing posting.
-	Confirm func(title, text string) (bool, error)
 
 	checked   map[string]time.Time // last quick check per company folder
 	openNames []string             // companies open in Tally, cached (openInTally)
@@ -133,7 +126,7 @@ func (e *Env) syncNow(a map[string]any) (string, error) {
 		return e.companyConnect(a)
 	}
 	if _, err := (auth.Store{Dir: l.Dir(e.Root), Box: e.Box}).Valid(l.Company, e.Now()); err != nil {
-		return e.companyConnect(map[string]any{"company": l.Company, "from": str(a, "from")})
+		return e.companyConnect(map[string]any{"company": l.Company, "from": str(a, "from"), "agree": str(a, "agree")})
 	}
 	if running, text := bg.view(""); running {
 		return text + "\nIt is already syncing; ask sync_status later.", nil
@@ -177,14 +170,14 @@ func Core(e *Env) []mcp.Tool {
 func (e *Env) core() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "sync_now", Description: "Sync or connect a company. from: date/FY (2025-26)/all; full: recheck.",
-			InputSchema: schema(`"full":{"type":"boolean"}`, `"from":{"type":"string"}`), Handler: e.syncNow},
+			InputSchema: schema(`"full":{"type":"boolean"}`, `"from":{"type":"string"}`, `"agree":{"type":"string"}`), Handler: e.syncNow},
 		{Name: "company_list", Description: "Synced companies: source, last sync, check.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), Handler: e.companyList},
 		{Name: "sync_status", Description: "Sync and TB check status.",
 			InputSchema: schema(), Handler: e.syncStatus},
 		{Name: "trial_balance", Description: "Trial balance by group (Dr/Cr), matched with Tally.",
 			InputSchema: schema(`"group":{"type":"string","description":"Show ledgers of this group"}`, `"top":{"type":"integer"}`), Handler: e.trialBalance},
-		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals; optional monthly table and entries (from/to dates, type).",
+		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals; optional monthly table, entries (from/to, type).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"},` +
 				`"monthly":{"type":"boolean"},"entries":{"type":"integer","description":"max 500"},"from":{"type":"string"},"to":{"type":"string"},"type":{"type":"string"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
 		{Name: "outstanding_summary", Description: "Receivables or payables: total and top parties.",

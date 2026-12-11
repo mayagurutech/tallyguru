@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -15,7 +14,6 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/auth"
 	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/crypt"
-	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/onboard"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/syncjob"
@@ -79,20 +77,15 @@ func TestConnectListsThenAsksUser(t *testing.T) {
 	if !strings.Contains(s, "TEST MCP") || !strings.Contains(s, "Other Co") || !strings.Contains(s, "Say which") {
 		t.Fatalf("list: %q", s)
 	}
-	var asked string
-	e.Ask = func(msg string, schema json.RawMessage) (mcp.Elicitation, error) {
-		asked = msg
-		return mcp.Elicitation{Action: "accept", Content: map[string]any{"kind": "self", "typed": "I AGREE"}}, nil
+	// First call: the notice comes back for the user; nothing is recorded or read.
+	asked, err := e.syncNow(map[string]any{"company": "test"})
+	if err != nil || !strings.Contains(asked, "Digital Personal Data Protection Act") || !strings.Contains(asked, "TEST MCP") ||
+		!strings.Contains(asked, "every company") || onboard.HasAnnual(e.Root, e.Box, e.Now()) {
+		t.Fatalf("the user must see the notice first: %q %v", asked, err)
 	}
-	s, err := e.syncNow(map[string]any{"company": "test"})
-	if err != nil || !strings.Contains(s, "Sync started") {
+	s, err = e.syncNow(map[string]any{"company": "test", "agree": "I AGREE"})
+	if err != nil || !strings.Contains(s, "Sync started") || !onboard.HasAnnual(e.Root, e.Box, e.Now()) {
 		t.Fatalf("connect: %q %v", s, err)
-	}
-	if !strings.Contains(asked, "Digital Personal Data Protection Act") || !strings.Contains(asked, "TEST MCP") {
-		t.Errorf("the user must see the notice: %q", asked)
-	}
-	if !onboard.HasAnnual(e.Root, e.Box, e.Now()) || !strings.Contains(asked, "every company") {
-		t.Errorf("the yearly declaration must be asked and recorded: %q", asked)
 	}
 	if c, _ := config.Load(e.Root); c.Agreed == "" {
 		t.Error("disclaimer acceptance not recorded")
@@ -101,41 +94,15 @@ func TestConnectListsThenAsksUser(t *testing.T) {
 	for bg.busy() {
 		time.Sleep(10 * time.Millisecond)
 	}
-	asked = ""
-	if s, err := e.syncNow(map[string]any{"company": "Other Co"}); err != nil || !strings.Contains(s, "Sync started") || asked != "" {
-		t.Fatalf("second company: %q %v asked=%q", s, err, asked)
+	if s, err := e.syncNow(map[string]any{"company": "Other Co"}); err != nil || !strings.Contains(s, "Sync started") {
+		t.Fatalf("second company: %q %v", s, err)
 	}
 }
 
-func TestConnectDeclinedOrWrongWords(t *testing.T) {
+func TestConnectWrongWords(t *testing.T) {
 	e := connectEnv(t, fakeTally(t))
-	e.Ask = func(string, json.RawMessage) (mcp.Elicitation, error) { return mcp.Elicitation{Action: "decline"}, nil }
-	if s, _ := e.companyConnect(map[string]any{"company": "TEST MCP"}); !strings.Contains(s, "Not authorised") || authorised(e, "TEST MCP") {
-		t.Fatalf("decline: %q", s)
-	}
-	e.Ask = func(string, json.RawMessage) (mcp.Elicitation, error) {
-		return mcp.Elicitation{Action: "accept", Content: map[string]any{"kind": "self", "typed": "ok"}}, nil
-	}
-	if _, err := e.companyConnect(map[string]any{"company": "TEST MCP"}); err == nil || authorised(e, "TEST MCP") {
+	if _, err := e.companyConnect(map[string]any{"company": "TEST MCP", "agree": "ok"}); err == nil || authorised(e, "TEST MCP") {
 		t.Fatal("anything but the typed words must be refused")
-	}
-	// The AI cannot pass the typed words itself: the tool ignores any such argument.
-	e.Ask = nil
-	opened := false
-	e.OpenPanel = func() error { opened = true; return nil }
-	s, _ := e.companyConnect(map[string]any{"company": "TEST MCP", "typed": "I AGREE"})
-	if !opened || !strings.Contains(s, "control panel") || authorised(e, "TEST MCP") {
-		t.Fatalf("without a form the panel opens, nothing is recorded: %q", s)
-	}
-}
-
-func TestConnectNoElicitOpensPanel(t *testing.T) {
-	e := connectEnv(t, fakeTally(t))
-	e.Ask = func(string, json.RawMessage) (mcp.Elicitation, error) { return mcp.Elicitation{}, mcp.ErrNoElicit }
-	opened := false
-	e.OpenPanel = func() error { opened = true; return nil }
-	if s, _ := e.companyConnect(map[string]any{"company": "Other"}); !opened || !strings.Contains(s, "Other Co") {
-		t.Fatalf("got %q", s)
 	}
 }
 
@@ -156,10 +123,7 @@ func TestStartupNote(t *testing.T) {
 // call at a time, so a foreground sync made that call and every later one time out.
 func TestSyncNowLongSyncRunsInBackground(t *testing.T) {
 	e := connectEnv(t, fakeTally(t))
-	e.Ask = func(string, json.RawMessage) (mcp.Elicitation, error) {
-		return mcp.Elicitation{Action: "accept", Content: map[string]any{"kind": "self", "typed": "I AGREE"}}, nil
-	}
-	if s, err := e.syncNow(map[string]any{"company": "TEST MCP"}); err != nil || !strings.Contains(s, "Sync started") {
+	if s, err := e.syncNow(map[string]any{"company": "TEST MCP", "agree": "I AGREE"}); err != nil || !strings.Contains(s, "Sync started") {
 		t.Fatalf("connect: %q %v", s, err)
 	}
 	bg.wait(5 * time.Second)

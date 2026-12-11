@@ -19,11 +19,11 @@ import (
 func Changes(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "change_voucher",
 		Description: "Alter, cancel or delete an existing voucher. Step 1: type, number (date if repeated), action; alter also lines [{ledger, dr|cr}]. " +
-			"Shows before/after and a word. Step 2: draft_id + the word typed by the user.",
+			"Shows before/after and a word. Step 2: draft_id + the word typed by the user; several at once: draft_ids, confirm = all the words typed once by the user.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"action":{"type":"string","enum":["alter","cancel","delete"]},"type":{"type":"string"},"number":{"type":"string"},"date":{"type":"string"}` +
 			`,"new_date":{"type":"string"},"narration":{"type":"string"},"lines":{"type":"array","items":{"type":"object"}}` +
-			`,"draft_id":{"type":"integer"},"confirm":{"type":"string"}}}`),
+			`,"draft_id":{"type":"integer"},"draft_ids":{"type":"array","items":{"type":"integer"}},"confirm":{"type":"string"},"allow":{"type":"string"}}}`),
 		Handler: e.changeVoucher}}
 }
 
@@ -32,8 +32,11 @@ func (e *Env) changeVoucher(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if raw, ok := a["draft_ids"].([]any); ok && len(raw) > 0 {
+		return e.postChanges(db, raw, str(a, "confirm"), str(a, "allow"))
+	}
 	if id, ok := a["draft_id"].(float64); ok {
-		if err := e.allowPost(db.Label.Company); err != nil {
+		if err := e.allowPost(db.Label.Company, str(a, "allow")); err != nil {
 			db.Close()
 			return "", err
 		}
@@ -174,6 +177,67 @@ func (e *Env) postChange(db *store.DB, id int64, typed string) (string, error) {
 		s += "\n" + sres.TB.String()
 	}
 	return s, nil
+}
+
+// MaxChangeBatch caps how many alter/cancel/delete drafts one confirmation covers.
+const MaxChangeBatch = 50
+
+// postChanges posts several change drafts after ONE confirmation by the user: all the words
+// typed once in the AI app (any order, separated by spaces or commas). Each change is still
+// checked against Tally and posted on its own, as with draft_id.
+func (e *Env) postChanges(db *store.DB, raw []any, typed, allow string) (string, error) {
+	label := db.Label
+	var cs []write.Change
+	for _, x := range raw {
+		id, ok := x.(float64)
+		if !ok {
+			db.Close()
+			return "", fmt.Errorf("draft_ids must be numbers")
+		}
+		c, err := write.LoadChange(db.DB, int64(id))
+		if err != nil {
+			db.Close()
+			return "", fmt.Errorf("change draft %d: %v", int64(id), err)
+		}
+		c.ID = int64(id)
+		cs = append(cs, c)
+	}
+	db.Close()
+	if len(cs) > MaxChangeBatch {
+		return "", fmt.Errorf("%d changes: confirm at most %d at a time", len(cs), MaxChangeBatch)
+	}
+	if err := e.allowPost(label.Company, allow); err != nil {
+		return "", err
+	}
+	{
+		got := map[string]bool{}
+		for _, w := range strings.FieldsFunc(strings.ToUpper(typed), func(r rune) bool { return r == ' ' || r == ',' || r == '\n' }) {
+			got[w] = true
+		}
+		var missing []string
+		for _, c := range cs {
+			if !got[strings.ToUpper(c.Word)] {
+				missing = append(missing, c.Word)
+			}
+		}
+		if len(missing) > 0 {
+			return fmt.Sprintf("Not posted: the user must type all the words once (any order): %s", strings.Join(missing, " ")), nil
+		}
+	}
+	var b strings.Builder
+	for _, c := range cs {
+		db, err := store.Open(e.Root, label)
+		if err != nil {
+			return b.String(), err
+		}
+		db.Exec(write.Schema)
+		s, err := e.postChange(db, c.ID, c.Word)
+		if err != nil {
+			s = "error: " + err.Error()
+		}
+		fmt.Fprintf(&b, "Draft %d: %s\n", c.ID, strings.SplitN(s, "\n", 2)[0])
+	}
+	return b.String(), nil
 }
 
 func sameLines(a, b []write.Line) bool {

@@ -24,7 +24,7 @@ const idsProp = `"ids":{"type":"string","description":"e.g. 3, 5-7"}`
 func Accounting(e *Env) []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "draft_voucher",
-			Description: "Prepare a voucher (not posted): checks, preview, draft id. lines [{ledger, dr|cr}] in rupees; items for item invoice or stock journal (qty<0 = out).",
+			Description: "Draft a voucher (not posted): checks, preview, id. lines [{ledger, dr|cr}] rupees; items: item invoice or stock journal (qty<0 out).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 				`,"type":{"type":"string","description":"Payment, Receipt, Journal, Contra, Sales, Purchase, Credit Note..."}` +
 				`,"date":{"type":"string"},"party":{"type":"string"},"reference":{"type":"string","description":"Bill no."}` +
@@ -33,15 +33,15 @@ func Accounting(e *Env) []mcp.Tool {
 				`,"items":{"type":"array","items":{"type":"object","properties":{"item":{"type":"string"},"qty":{"type":"number"},"rate":{"type":"number"},"ledger":{"type":"string"}}}}` +
 				`,"override_duplicate":{"type":"boolean"}},"required":["type","date"]}`),
 			Handler: e.draftVoucher},
-		{Name: "drafts", Description: "Drafts: list, discard, status, or post ids after the user confirms the preview. Re-post failed ones.",
-			InputSchema: schema(`"action":{"type":"string","enum":["list","post","status","discard"]}`, idsProp), Handler: e.drafts},
+		{Name: "drafts", Description: "Drafts: list, discard, status, or post ids once the user confirms (re-posts failed).",
+			InputSchema: schema(`"action":{"type":"string","enum":["list","post","status","discard"]}`, idsProp, `"allow":{"type":"string"}`), Handler: e.drafts},
 	}
 }
 
 // Masters returns the master create/alter tool (drafts post through post_drafts).
 func Masters(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "draft_master",
-		Description: "Prepare a master create/alter (not posted): preview, draft id. Alter changes only fields given.",
+		Description: "Draft a master create/alter (not posted): preview, id. Alter changes only fields given.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"kind":{"type":"string","enum":["ledger","group","stock_item","unit","cost_centre"]},"action":{"type":"string","enum":["create","alter"]}` +
 			`,"name":{"type":"string"},"new_name":{"type":"string"},"parent":{"type":"string"},"opening_dr":{"type":"number"},"opening_cr":{"type":"number"}` +
@@ -197,7 +197,7 @@ func (e *Env) postDrafts(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := e.allowPost(db.Label.Company); err != nil {
+	if err := e.allowPost(db.Label.Company, str(a, "allow")); err != nil {
 		db.Close()
 		return "", err
 	}

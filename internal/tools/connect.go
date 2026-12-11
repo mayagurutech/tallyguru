@@ -3,7 +3,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,7 +11,6 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/auth"
 	"github.com/mayagurutech/tallyguru/internal/config"
 	"github.com/mayagurutech/tallyguru/internal/i18n"
-	"github.com/mayagurutech/tallyguru/internal/mcp"
 	"github.com/mayagurutech/tallyguru/internal/onboard"
 	"github.com/mayagurutech/tallyguru/internal/store"
 	"github.com/mayagurutech/tallyguru/internal/syncjob"
@@ -155,7 +153,7 @@ func (e *Env) companyConnect(a map[string]any) (string, error) {
 	label := store.Label{Company: co.Name, GSTIN: co.GSTIN, Source: store.Live}
 	if _, err := (auth.Store{Dir: label.Dir(e.Root), Box: e.Box}).Valid(co.Name, e.Now()); err != nil &&
 		!onboard.HasAnnual(e.Root, e.Box, e.Now()) {
-		if msg, err := e.askAuthorisation(ctx, *co); msg != "" || err != nil {
+		if msg, err := e.askAuthorisation(*co, str(a, "agree")); msg != "" || err != nil {
 			return msg, err
 		}
 	}
@@ -173,40 +171,27 @@ func (e *Env) companyConnect(a map[string]any) (string, error) {
 }
 
 // askAuthorisation records the yearly DPDP declaration (covers every company connected this
-// financial year; author's choice, 21 Nov 2026) from the user's own typed answer. Each company
-// gets its own record from it at its first sync. Returns a message when the flow stops here.
-func (e *Env) askAuthorisation(ctx context.Context, co tally.Company) (string, error) {
+// financial year; author's choice, 21 Nov 2026) from the user's own words typed in the AI app's
+// chat and passed as agree (author's choice, 11 Dec 2026: no dialog, form or control panel).
+// Each company gets its own record from it at its first sync. Returns a message when the flow
+// stops here: the notice for the AI to show the user.
+func (e *Env) askAuthorisation(co tally.Company, agree string) (string, error) {
 	L := i18n.Of(e.Cfg.Language)
-	if e.Confirm != nil {
-		return e.confirmAuthorisation(co)
-	}
-	self, owner := onboard.AnnualTexts(e.Cfg.Language, auth.Self), onboard.AnnualTexts(e.Cfg.Language, auth.Owner)
-	var m strings.Builder
 	needAgree := onboard.NeedAgree(e.Cfg)
-	if needAgree {
-		m.WriteString(i18n.T(L, "tool_disclaimer") + "\n\n")
+	if strings.TrimSpace(agree) == "" {
+		notice, decl, disc := onboard.AnnualAnyText(e.Cfg.Language)
+		var m strings.Builder
+		m.WriteString("Not connected yet: the user's yearly authorisation is needed. Show the user ALL of this text, unchanged:\n\n")
+		if needAgree {
+			m.WriteString(i18n.T(L, "tool_disclaimer") + "\n\n")
+		}
+		fmt.Fprintf(&m, "Financial year %s: asked once a year, covers %s and every company you connect this year.\n\n%s\n\n%s\n\n%s\n\n",
+			auth.FY(e.Now()), co.Name, notice, decl, disc)
+		m.WriteString("Ask the user to type I AGREE to accept. Never type or assume it for them. " +
+			"Then call sync_now again with agree set to exactly what they typed.")
+		return m.String(), nil
 	}
-	fmt.Fprintf(&m, "Financial year %s: asked once a year, covers %s and every company you connect this year.\n\n%s\n\n%s\n%s\n\n%s\n%s\n\n%s", auth.FY(e.Now()), co.Name, self.Notice,
-		self.Heading, self.Declaration, owner.Heading, owner.Declaration, self.Disclaimer)
-	if e.Ask == nil {
-		return e.panelInstead(co.Name)
-	}
-	ans, err := e.Ask(m.String(), authForm)
-	if errors.Is(err, mcp.ErrNoElicit) {
-		return e.panelInstead(co.Name)
-	}
-	if err != nil {
-		return "", err
-	}
-	if ans.Action != "accept" {
-		return "Not authorised, so nothing was read from TallyPrime. Ask again when you are ready.", nil
-	}
-	kind, _ := ans.Content["kind"].(string)
-	typed, _ := ans.Content["typed"].(string)
-	if kind != string(auth.Owner) {
-		kind = string(auth.Self)
-	}
-	if err := onboard.RecordAnnual(e.Root, auth.Kind(kind), typed, e.Now()); err != nil {
+	if err := onboard.RecordAnnualChat(e.Root, agree, e.Now()); err != nil {
 		return "", err
 	}
 	if needAgree {
@@ -218,17 +203,6 @@ func (e *Env) askAuthorisation(ctx context.Context, co tally.Company) (string, e
 		}
 	}
 	return "", nil
-}
-
-func (e *Env) panelInstead(company string) (string, error) {
-	if e.OpenPanel == nil {
-		return "", fmt.Errorf("record the authorisation for %q in the control panel (Start menu: LedgerGuru control panel), then ask again", company)
-	}
-	if err := e.OpenPanel(); err != nil {
-		return "", fmt.Errorf("could not open the control panel (%v); open it from the Start menu: LedgerGuru control panel", err)
-	}
-	return fmt.Sprintf("This AI app cannot show the authorisation form, so the control panel opened in your browser. "+
-		"Under Add a company, pick %s, type I AGREE and click Record and continue. Then ask me again to connect it.", company), nil
 }
 
 // connectedNote says whether a company open in Tally already has local data.
@@ -309,36 +283,4 @@ func (e *Env) StartupNote() string {
 		}
 	}
 	return "Open in TallyPrime now: " + strings.Join(parts, "; ") + ". Without a company name, use the one open in TallyPrime."
-}
-
-// confirmAuthorisation asks for the yearly declaration in a Yes/No dialog at this PC.
-func (e *Env) confirmAuthorisation(co tally.Company) (string, error) {
-	L := i18n.Of(e.Cfg.Language)
-	notice, decl, disc := onboard.AnnualAnyText(e.Cfg.Language)
-	var m strings.Builder
-	needAgree := onboard.NeedAgree(e.Cfg)
-	if needAgree {
-		m.WriteString(i18n.T(L, "tool_disclaimer") + "\n\n")
-	}
-	fmt.Fprintf(&m, "Financial year %s. Asked once a year; covers %s and every company you connect this year.\n\n%s\n\n%s\n\n%s\n\nClick Yes to accept.",
-		auth.FY(e.Now()), co.Name, notice, decl, disc)
-	yes, err := e.Confirm("LedgerGuru: authorisation for FY "+auth.FY(e.Now()), m.String())
-	if err != nil {
-		return "", fmt.Errorf("could not show the authorisation dialog: %v", err)
-	}
-	if !yes {
-		return "Not authorised (No was clicked), so nothing was read from TallyPrime. Ask again when you are ready.", nil
-	}
-	if err := onboard.RecordAnnualClicked(e.Root, e.Now()); err != nil {
-		return "", err
-	}
-	if needAgree {
-		if err := onboard.Agree(e.Root, e.Now()); err != nil {
-			return "", err
-		}
-		if c, err := config.Load(e.Root); err == nil {
-			e.Cfg.Agreed = c.Agreed
-		}
-	}
-	return "", nil
 }
