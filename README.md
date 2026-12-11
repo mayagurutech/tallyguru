@@ -1,5 +1,7 @@
 # LedgerGuru – MCP for TallyPrime
 
+![LedgerGuru: MCP server for TallyPrime. GST and TDS checks, bank reconciliation, audit checks, reports and voucher entry through any MCP AI app](docs/brand/social-preview.png)
+
 A free, open-source MCP (Model Context Protocol) server for TallyPrime. It lets any MCP-capable
 AI app (Claude Desktop, Claude Code, Antigravity and others) assist accountants, chartered
 accountants, auditors and business owners in India with accounting, voucher entry, GST and TDS
