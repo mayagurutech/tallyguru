@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mayagurutech/tallyguru/internal/tally"
 	"github.com/mayagurutech/tallyguru/internal/write"
 )
 
@@ -33,7 +34,33 @@ func TestChangeBatchConfirm(t *testing.T) {
 		t.Fatalf("a missing word must refuse and name it: %q", s)
 	}
 	// All words, any order: confirmed; posting then stops here only because Tally is not connected.
-	if s := call(strings.ToLower(words[1] + ", " + words[0])); !strings.Contains(s, "needs the live company") || strings.Count(s, "Draft ") != 2 {
-		t.Fatalf("all words must confirm every draft: %q", s)
+	if _, err := e.changeVoucher(map[string]any{"draft_ids": ids, "confirm": strings.ToLower(words[1] + ", " + words[0])}); err == nil ||
+		!strings.Contains(err.Error(), "needs the live company") {
+		t.Fatalf("all words must confirm every draft: %v", err)
+	}
+}
+
+// Many vouchers in one change_voucher call: one preview, each with its own draft and word,
+// and the draft_ids line to post them together. A voucher not found is listed, not fatal.
+func TestChangeBatchDraft(t *testing.T) {
+	e, db := env(t)
+	authorise(t, e)
+	tx, _ := db.BeginVouchers()
+	for _, n := range []string{"7", "8"} {
+		tx.Put(tally.Voucher{GUID: "s" + n, Type: "Sales", Number: n, Date: d("2026-06-0" + n),
+			Lines: []tally.LedgerLine{{Ledger: "Ram Traders", Amount: -1000}, {Ledger: "Sales", Amount: 1000}}})
+	}
+	tx.Commit()
+	s, err := e.changeVoucher(map[string]any{"action": "delete", "vouchers": []any{
+		map[string]any{"type": "Sales", "number": "7"},
+		map[string]any{"type": "Sales", "number": "8"},
+		map[string]any{"type": "Sales", "number": "99"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(s, "Change draft ") != 2 || !strings.Contains(s, "no. 99): not drafted") || !strings.Contains(s, "draft_ids [") ||
+		strings.Count(s, "DELETE-") < 4 {
+		t.Fatalf("batch preview:\n%s", s)
 	}
 }

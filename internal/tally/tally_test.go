@@ -215,3 +215,21 @@ func TestParseLedgerParty(t *testing.T) {
 		t.Errorf("older fields: %+v", q)
 	}
 }
+
+// The rest after a request follows how long Tally took, within [MinPause, Pause].
+func TestAdaptivePause(t *testing.T) {
+	c := &Client{Pause: time.Second, MinPause: 100 * time.Millisecond}
+	for _, x := range []struct{ took, want time.Duration }{
+		{10 * time.Millisecond, 100 * time.Millisecond},
+		{400 * time.Millisecond, 400 * time.Millisecond},
+		{5 * time.Second, time.Second},
+	} {
+		c.took = x.took
+		if g := c.gap(); g != x.want {
+			t.Errorf("took %s: gap %s, want %s", x.took, g, x.want)
+		}
+	}
+	if (&Client{Pause: time.Second}).gap() != time.Second {
+		t.Error("no MinPause: fixed pause")
+	}
+}

@@ -31,7 +31,8 @@ Switch on **Alter / cancel / delete vouchers** in Features. The preview shows th
 and **after**, and a one-time word such as `CANCEL-5524`. **You** type that word in the chat to post the change.
 You choose cancel or delete each time.
 
-To change several vouchers at once, prepare each change, check the previews, then type all their
+To change several vouchers at once, ask for all of them together ("delete payments 16, 17 and
+18"): the AI prepares them in one go and shows every preview. Check them, then type all their
 words together once (any order, separated by spaces or commas), for example
 `ALTER-4410 ALTER-7731 DELETE-2058`. If a word is missing, nothing is posted and the AI tells you
 which one. Each voucher is still checked against Tally just before it is changed. The original voucher is kept in the write log.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"time"
 
@@ -26,6 +27,10 @@ type Options struct {
 	// Set by Smart: skip the voucher sweep, or fetch only vouchers changed after an AlterID.
 	SkipVouchers bool
 	ChangedSince int64
+	// Touched: dates of vouchers this tool just altered, cancelled or deleted. When the quick
+	// path cannot explain every change (a delete is never returned by it), only these months
+	// are swept again instead of every month, as long as the gap is small enough to be them.
+	Touched []time.Time
 }
 
 // MaxQuickChanges caps the one-request "changed vouchers" path; more changes than this
@@ -76,7 +81,16 @@ func (e *Engine) Smart(ctx context.Context, o Options, co tally.Company) (Stats,
 	// edited more than once. Sweep months to mirror deletions exactly.
 	// (A voucher saved twice also moves the counter twice; the sweep is then harmless:
 	// unchanged months fetch nothing.)
-	if mode == "quick" && int64(st.Fetched) < co.AltVchID-prevV {
+	gap := co.AltVchID - prevV - int64(st.Fetched)
+	if mode == "quick" && gap > 0 && len(o.Touched) > 0 && gap <= int64(2*len(o.Touched)) {
+		// Our own deletes/alters explain the gap (each can move the counter twice): sweep their
+		// months only. The trial-balance check afterwards still catches anything missed.
+		var st2 Stats
+		st2, err = e.sweep(ctx, o, touchedMonths(o.Touched))
+		st2.Requests += st.Requests
+		st2.Fetched += st.Fetched
+		st, mode = st2, fmt.Sprintf("quick + %d month(s) re-read", st2.Chunks)
+	} else if mode == "quick" && gap > 0 {
 		o.ChangedSince = 0
 		var st2 Stats
 		st2, err = e.Run(ctx, o)
@@ -87,6 +101,58 @@ func (e *Engine) Smart(ctx context.Context, o Options, co tally.Company) (Stats,
 		save()
 	}
 	return st, mode, err
+}
+
+// touchedMonths turns dates into whole-month periods, each month once, in order.
+func touchedMonths(ds []time.Time) []tally.Period {
+	seen := map[string]bool{}
+	var ps []tally.Period
+	for _, d := range ds {
+		if d.IsZero() {
+			continue
+		}
+		m := time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, d.Location())
+		if k := m.Format("2006-01"); !seen[k] {
+			seen[k] = true
+			ps = append(ps, tally.Period{From: m, To: m.AddDate(0, 1, -1)})
+		}
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].From.Before(ps[j].From) })
+	return ps
+}
+
+// sweep re-reads the given periods (ID check, then detail for new/changed, local deletes for
+// vouchers gone from Tally) and rebuilds the summaries. Months before the kept-vouchers date
+// are skipped: they live in the openings.
+func (e *Engine) sweep(ctx context.Context, o Options, ps []tally.Period) (Stats, error) {
+	var st Stats
+	start := time.Now()
+	vf := VouchersFrom(e.DB, o)
+	for _, p := range ps {
+		if p.To.Before(vf) {
+			continue
+		}
+		if p.From.Before(vf) {
+			p.From = vf
+		}
+		f, d, n, err := e.chunk(ctx, e.DB.Label.Company, p)
+		st.Requests += n
+		if err != nil {
+			return st, fmt.Errorf("%s: %w", p.From.Format("Jan 2006"), err)
+		}
+		st.Chunks++
+		st.Fetched += f
+		st.Deleted += d
+	}
+	if _, err := e.DB.ResolveNames(); err != nil {
+		return st, fmt.Errorf("ledger names: %w", err)
+	}
+	if err := e.DB.RebuildSummaries(); err != nil {
+		return st, fmt.Errorf("summaries: %w", err)
+	}
+	st.Duration = time.Since(start)
+	e.DB.SetMeta("last_sync", time.Now().Format(time.RFC3339))
+	return st, nil
 }
 
 // changed fetches vouchers altered/created after sinceAlterID in one request and upserts them.
@@ -253,7 +319,7 @@ func (e *Engine) Run(ctx context.Context, o Options) (Stats, error) {
 		_, peak := metrics.RSS()
 		left := ""
 		if done := i + 1; done >= 3 && done < len(chunks) {
-			left = fmt.Sprintf(", about %s left", (time.Since(t1)/time.Duration(done)*time.Duration(len(chunks)-done)).Round(time.Second))
+			left = fmt.Sprintf(", about %s left", (time.Since(t1) / time.Duration(done) * time.Duration(len(chunks)-done)).Round(time.Second))
 		}
 		say("%s (%d of %d%s): %d fetched, %d deleted (RAM peak %.1f MB)", p.From.Format("Jan 2006")+weekSuffix(o.Weekly, p), i+1, len(chunks), left, f, d, peak)
 	}

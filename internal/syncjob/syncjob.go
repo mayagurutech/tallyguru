@@ -32,6 +32,8 @@ type Job struct {
 	// From changes which vouchers are kept: "" keeps the company's setting, "all" the whole
 	// history, or a date (2025-04-01) / financial year (2025-26). See ParseFrom.
 	From     string
+	// Touched: dates of vouchers just changed by this tool (see sync.Options.Touched).
+	Touched []time.Time
 	Progress func(string)
 }
 
@@ -120,7 +122,7 @@ func Run(ctx context.Context, c *tally.Client, j Job) (Result, error) {
 	}
 	say(fmt.Sprintf("Syncing %q (%s) into %s", co.Name, j.Source, db.Path))
 	e := &sync.Engine{C: c, DB: db}
-	o := sync.Options{Weekly: j.Weekly, Progress: func(s string) { say("  " + s) }}
+	o := sync.Options{Weekly: j.Weekly, Touched: j.Touched, Progress: func(s string) { say("  " + s) }}
 	if j.From != "" {
 		want, err := ParseFrom(j.From)
 		if err != nil {

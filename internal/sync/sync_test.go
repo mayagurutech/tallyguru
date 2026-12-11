@@ -208,3 +208,47 @@ func tdate(s string) string {
 	}
 	return t.Format("20060102")
 }
+
+// After the tool's own delete, only that voucher's month is read again, not every month.
+func TestSweepTouchedMonthsOnly(t *testing.T) {
+	ft := &fakeTally{vs: []fv{
+		{"A", "20260405", 10, "100.00"},
+		{"C", "20260502", 12, "300.00"},
+		{"E", "20260515", 13, "40.00"},
+	}}
+	srv := httptest.NewServer(ft)
+	defer srv.Close()
+	c := tally.NewClient("x", 0)
+	c.URL, c.Pause = srv.URL, 0
+	db, err := store.Open(t.TempDir(), store.Label{Company: "TEST MCP", Source: store.Live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := &Engine{C: c, DB: db}
+	o := Options{From: time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)}
+	if _, err := e.Run(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	ft.mu.Lock()
+	ft.vs = ft.vs[:1:1]
+	ft.vs = append(ft.vs, fv{"E", "20260515", 13, "40.00"}) // C deleted
+	ft.reqs = nil
+	ft.mu.Unlock()
+	ps := touchedMonths([]time.Time{time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC), time.Date(2026, 5, 20, 0, 0, 0, 0, time.UTC), {}})
+	if len(ps) != 1 {
+		t.Fatalf("one month expected: %v", ps)
+	}
+	st, err := e.sweep(context.Background(), o, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Deleted != 1 || st.Chunks != 1 || strings.Join(ft.reqs, ",") != "ids 20260501" {
+		t.Fatalf("only May must be read: %v %v", st, ft.reqs)
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM vouchers`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("vouchers left: %d", n)
+	}
+}
