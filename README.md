@@ -32,8 +32,9 @@ trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe 
   - bulk import of entries the AI reads from your files;
   - bank statement checks, matching and the bank reconciliation statement;
   - a per-client memory of your own ledger rules.
-- **One control panel** (a local page in your browser) for setup, connection, features, companies,
-  sync, mapping, drafts and rules.
+- **Everything from your AI app's chat** (Claude Code, Antigravity or any other MCP app),
+  including the yearly authorisation and allowing posting. An optional control panel (a local
+  page in your browser) covers setup, features, companies, mapping, drafts and rules.
 
 ## What it never does
 
@@ -51,8 +52,8 @@ trademarks of Tally Solutions Pvt. Ltd.** "TallyPrime" is used only to describe 
    Both), port 9000. The panel's Connection section shows a green mark when it works.
 4. AI app: click **Connect Claude Desktop**, or copy the command shown for Claude Code or another
    app. Then fully quit and reopen the AI app.
-5. Add a company: open it in TallyPrime, record your authorisation in the panel, and click
-   **Sync now**.
+5. Add a company: open it in TallyPrime and ask the AI app "Connect my Tally company". Read the
+   notice it shows and type **I AGREE** yourself. The first sync then starts.
 
 Step-by-step guides: [docs/guide](docs/guide/README.md).
 

@@ -20,9 +20,9 @@ Desktop or Claude Code). The tool works on a 4 GB PC.
    tools only when they start.
 3. Open the company in TallyPrime, then ask the AI app: **Connect my Tally company**.
 
-The AI app checks TallyPrime. Once per financial year a Windows box with the data-protection
-notice appears on top of Claude: read it and click **Yes** (see [2. Your first company](02-first-company.md)), then
-starts the first sync. You can ask questions as soon as it finishes. From then on, open any
+The AI app checks TallyPrime. Once per financial year it shows you the data-protection notice
+in the chat: read it and type **I AGREE** yourself (see [2. Your first company](02-first-company.md)).
+It then starts the first sync. You can ask questions as soon as it finishes. From then on, open any
 company in TallyPrime and just ask: Claude sees which company is open and connects a new one
 by itself. In Claude Code, setup also lets the reading tools run without asking each time;
 posting to Tally still asks.
@@ -48,8 +48,8 @@ with the command `tallyguru.exe -data "%USERPROFILE%\TallyGuru" serve` in your a
 
 Every feature is switched on for everyone: reports, audit checks, mapping, voucher entry,
 changes, bulk import and bank statements. Posting to a real company still asks you once per
-company (a Windows box: click Yes), and every entry is shown to you before it is posted. To
-switch features off, use **Features** in the control panel.
+company (you type ALLOW WRITES in the AI app's chat), and every entry is shown to you before it
+is posted. To switch features off, use **Features** in the control panel.
 
 The tool keeps itself up to date. The small helper checks GitHub for a newer release 10 minutes
 after you sign in and then every 6 hours. It installs it quietly, but only when Claude is not
@@ -59,7 +59,8 @@ or your books is sent.
 
 ## The control panel (optional)
 
-Start menu: **LedgerGuru control panel**. It opens in your browser and is only needed for
+Start menu: **LedgerGuru control panel**. It opens in your browser. Everyday work, including
+authorisation and allowing posting, is done from your AI app's chat; the panel is only for
 settings: features and role, ledger mapping, drafts, deleting a company's local data, updates.
 It runs in the background without a window and stops by itself when no panel page has been
 open for 30 minutes.

@@ -9,8 +9,7 @@ Writing to Tally is off unless your role allows it (Accountant) and **Read-only*
    1 July". The server checks it and shows a **preview** with a draft number. Nothing is in Tally
    yet.
 2. **Check the preview.** Look at the ledgers, amounts, date and the warnings.
-3. **Post.** Say "post it", or post from the control panel (**Drafts and writes**). Only drafts
-   that were previewed can be posted.
+3. **Post.** Say "post it" in the chat. Only drafts that were previewed can be posted.
 
 After posting, the books are synced and the trial balance is checked again. Every entry gets
 "Posted via LedgerGuru" in its narration and a line in the write log.
@@ -29,8 +28,13 @@ credit and debit notes, stock journal, and masters (ledger, group, stock item, u
 ## Alter, cancel, delete
 
 Switch on **Alter / cancel / delete vouchers** in Features. The preview shows the voucher **now**
-and **after**, and a one-time word such as `CANCEL-5524`. **You** type that word to post the change.
-You choose cancel or delete each time. The original voucher is kept in the write log.
+and **after**, and a one-time word such as `CANCEL-5524`. **You** type that word in the chat to post the change.
+You choose cancel or delete each time.
+
+To change several vouchers at once, prepare each change, check the previews, then type all their
+words together once (any order, separated by spaces or commas), for example
+`ALTER-4410 ALTER-7731 DELETE-2058`. If a word is missing, nothing is posted and the AI tells you
+which one. Each voucher is still checked against Tally just before it is changed. The original voucher is kept in the write log.
 
 Sales, purchase and note vouchers can be cancelled or deleted here; alter those in Tally.
 
@@ -38,9 +42,10 @@ Sales, purchase and note vouchers can be cancelled or deleted here; alter those 
 
 TEST MCP (a dummy company) is always writable. For any other company, drafts, previews, bank
 statement matching and rules work at once; only posting to Tally needs your permission. The
-first time you confirm a posting for that company, a Windows box asks "Allow posting to ...?":
-click **Yes**. Only you can answer it; the AI cannot. It is remembered for that company.
-(You can also switch it on or off in the control panel: the company's **Drafts and writes**.)
+first time you post to that company, the AI asks you to allow it: **type ALLOW WRITES yourself**
+in the chat. The AI must not type it for you. It is remembered for that company.
+(Optional: you can also switch it on or off in the control panel, in the company's **Drafts and
+writes**.)
 
 - **Take a Tally backup** (Alt+Y) before posting.
 - Switch it off again in **Drafts and writes** when you are done, if you want.

@@ -12,7 +12,9 @@
 
 The AI app sends what it reads to your AI service provider for processing. To keep that small:
 - The server sends totals and short tables, not raw entries. Full detail goes to Excel on your PC.
-- **Masking** (on by default) hides PAN, phone, bank account and Aadhaar numbers in answers.
+- **Masking** (off by default) hides PAN, phone, bank account and Aadhaar numbers in answers.
+  Switch it on if you want them hidden. While it is on, the AI cannot use a ledger name that
+  contains such a number (for example "ABC Bank 123456789012") in an entry.
 - **Privacy mode** (off by default) shows party names to the AI as codes (P001...). Excel files
   keep real names, because they stay on your PC.
 - Mapping sends only ledger names and groups, never vouchers.

@@ -22,21 +22,20 @@ authorisation record for this financial year:
 | Owner's declaration | These are your own business's books |
 | Self-certification + letter or email | As above, and you want a copy of the signed letter or email kept (encrypted) on this PC |
 
-From the AI app this is asked **once per financial year**, not per company: the first time you
-connect a company in a year, a Windows box appears on top of Claude with the notice and a yearly
-declaration. Only you can answer it; the AI cannot. It covers every business whose books you
+This is done in the AI app's chat (Claude Code, Antigravity or any other MCP app) and asked
+**once per financial year**, not per company. The first time you connect a company in a year,
+the AI shows you the notice and a yearly declaration. It covers every business whose books you
 connect that year: each is either your own business or has given you written authorisation.
-Click **Yes** to accept (No is the default). Each company then gets its own record, marked
-"annual declaration of <date>", when it first syncs.
+Read it, then **type I AGREE yourself** in the chat. The AI must not type it for you. Each company
+then gets its own record, marked "annual declaration of <date>", when it first syncs.
 
-For a declaration for one company only, or to keep a copy of a letter or email, use **Add a
-company** in the control panel.
+Optional: for a declaration for one company only, or to keep a copy of a letter or email, use
+**Add a company** in the control panel.
 The tool cannot check that a letter is genuine; the legal responsibility stays with you.
 
 ## 3. Sync
 
-The first sync starts by itself in the background after you accept (in the panel: click
-**Sync now**). Ask the AI app "sync status" to see progress. The tool reads the books month by month, one small request at a time, so
+The first sync starts by itself in the background after you accept. Ask the AI app "sync status" to see progress. The tool reads the books month by month, one small request at a time, so
 TallyPrime stays usable. Progress shows on the page. A large company takes a few minutes the first
 time; later syncs read only what changed.
 
