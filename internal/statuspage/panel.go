@@ -55,7 +55,7 @@ func LoadSettings(root string) (Settings, error) {
 	L := i18n.Of(c.Language)
 	s := Settings{Agreed: c.Agreed, Disclaimer: i18n.T(L, "tool_disclaimer"), Notice: i18n.T(L, "notice"),
 		Language: c.Language, Profile: c.Profile, Profiles: config.Profiles, Names: config.ProfileNames,
-		ReadOnly: c.ReadOnly, PrivacyMode: c.PrivacyMode, Masking: !c.NoMask, Host: c.Host, Port: c.Port}
+		ReadOnly: c.ReadOnly, PrivacyMode: c.PrivacyMode, Masking: c.Mask, Host: c.Host, Port: c.Port}
 	s.NeedAgree = onboard.NeedAgree(c)
 	tok := tools.ModuleTokens()
 	for _, m := range config.Modules {
@@ -124,7 +124,7 @@ func Apply(root string, ch Change) (config.Config, error) {
 		c.PrivacyMode = *ch.PrivacyMode
 	}
 	if ch.Masking != nil {
-		c.NoMask = !*ch.Masking
+		c.Mask = *ch.Masking
 	}
 	if ch.Host != nil {
 		h := strings.TrimSpace(*ch.Host)

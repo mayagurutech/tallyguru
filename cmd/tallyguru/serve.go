@@ -39,7 +39,7 @@ func buildServer(root string) (*mcp.Server, error) {
 		env.Confirm = confirmDialog // Windows: a Yes/No box at this PC (Claude Code's desktop app closed forms unseen)
 	}
 	env.OpenPanel = func() error { return startDetached("-data", root, "-here", "ui") }
-	if !cfg.NoMask {
+	if cfg.Mask {
 		s.Filter = mask.Text // PAN, Aadhaar, mobile, bank a/c masked in every answer
 	}
 	if cfg.Enabled("core") {

@@ -24,8 +24,8 @@ func TestSetupHindiThenServerInstructions(t *testing.T) {
 	if !strings.Contains(s.Instructions, "Hindi") {
 		t.Error("Hindi chosen but AI not told")
 	}
-	if s.Filter == nil {
-		t.Error("masking must stay on by default")
+	if s.Filter != nil {
+		t.Error("masking is off by default (opt-in from the panel)")
 	}
 }
 

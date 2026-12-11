@@ -72,8 +72,9 @@ type Config struct {
 	Host     string          `json:"tally_host"`
 	Port     int             `json:"tally_port"`
 	TopN     int             `json:"top_n"` // rows shown by default
-	// NoMask switches OFF masking of PAN/phone/bank/Aadhaar (masking is on by default).
-	NoMask bool `json:"no_mask,omitempty"`
+	// Mask switches ON masking of PAN/phone/bank/Aadhaar in AI answers (off by default since
+	// 11 Dec 2026: masked ledger names such as bank accounts could not be used in vouchers).
+	Mask bool `json:"mask,omitempty"`
 	// PrivacyMode replaces party names with codes (P001...) in AI answers.
 	PrivacyMode bool `json:"privacy_mode"`
 	// NoAutoRefresh switches OFF the quick check with Tally before answering (on by default).

@@ -37,8 +37,9 @@ func (e *Env) draftVouchers(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer db.Close()
+	defer func() { db.Close() }() // db may be reopened after a re-check
 	bk, err := write.LoadBook(db.DB)
+	rechecked := false
 	if err != nil {
 		return "", err
 	}
@@ -58,6 +59,19 @@ func (e *Env) draftVouchers(a map[string]any) (string, error) {
 			continue
 		}
 		errs, warns := bk.Check(&v)
+		// A ledger just created or renamed in Tally: check Tally again now, once per call,
+		// reload the books and re-check this entry (drafts saved so far stay in the local DB).
+		if !rechecked && mentionsNotFound(errs) && e.recheckNow() {
+			rechecked = true
+			db.Close()
+			if db, err = e.openWrite(a); err != nil {
+				return "", err
+			}
+			if bk, err = write.LoadBook(db.DB); err != nil {
+				return "", err
+			}
+			errs, warns = bk.Check(&v)
+		}
 		if len(errs) > 0 {
 			refused = append(refused, fmt.Sprintf("row %d: %s", row, strings.Join(errs, "; ")))
 			continue

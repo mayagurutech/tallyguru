@@ -74,16 +74,26 @@ func (e *Env) draftVoucher(a map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	db, err := e.openWrite(a)
-	if err != nil {
-		return "", err
+	var db *store.DB
+	var errs, warns []string
+	for try := 0; ; try++ {
+		if db, err = e.openWrite(a); err != nil {
+			return "", err
+		}
+		bk, err := write.LoadBook(db.DB)
+		if err != nil {
+			db.Close()
+			return "", err
+		}
+		errs, warns = bk.Check(&v)
+		// A ledger just created or renamed in Tally: check Tally again now (not after the
+		// usual minute) and retry once, so the new ledger is found.
+		if try > 0 || !mentionsNotFound(errs) || !e.recheckNow() {
+			break
+		}
+		db.Close()
 	}
 	defer db.Close()
-	bk, err := write.LoadBook(db.DB)
-	if err != nil {
-		return "", err
-	}
-	errs, warns := bk.Check(&v)
 	if len(errs) > 0 {
 		return "Not drafted:\n- " + strings.Join(errs, "\n- "), nil
 	}

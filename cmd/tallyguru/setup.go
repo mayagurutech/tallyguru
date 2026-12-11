@@ -54,7 +54,7 @@ func setup(root string, r io.Reader) error {
 		return fmt.Errorf("choose 1-%d", len(config.ProfileNames))
 	}
 	c, _ := config.FromProfile(config.ProfileNames[n-1])
-	c.Host, c.Port, c.TopN, c.NoMask, c.Language = old.Host, old.Port, old.TopN, old.NoMask, langCode
+	c.Host, c.Port, c.TopN, c.Mask, c.Language = old.Host, old.Port, old.TopN, old.Mask, langCode
 
 	for {
 		fmt.Println("\n" + i18n.T(L, "setup_modules"))

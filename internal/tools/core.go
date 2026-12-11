@@ -84,6 +84,21 @@ func (e *Env) refresh(l store.Label) {
 	}
 }
 
+// recheckNow forgets the last quick check, so the next open asks Tally for changes at once.
+// False when there is nothing to re-check against (no live Tally or auto-refresh off).
+func (e *Env) recheckNow() bool {
+	if e.Tally == nil || e.Cfg.NoAutoRefresh {
+		return false
+	}
+	clear(e.checked)
+	return true
+}
+
+// mentionsNotFound reports a draft refused for a ledger or item missing from the local books.
+func mentionsNotFound(errs []string) bool {
+	return slices.ContainsFunc(errs, func(s string) bool { return strings.Contains(s, " not found") })
+}
+
 // withNote wraps a handler so any refresh note is appended to its answer.
 func (e *Env) withNote(h func(map[string]any) (string, error)) func(map[string]any) (string, error) {
 	return func(a map[string]any) (string, error) {
