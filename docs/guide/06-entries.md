@@ -32,7 +32,8 @@ and **after**, and a one-time word such as `CANCEL-5524`. **You** type that word
 You choose cancel or delete each time.
 
 To change several vouchers at once, ask for all of them together ("delete payments 16, 17 and
-18"): the AI prepares them in one go and shows every preview. Check them, then type all their
+18"). This is much faster and cheaper than one at a time: one sync and one trial balance check
+for the whole batch (up to 50). The AI prepares them in one go and shows every preview. Check them, then type all their
 words together once (any order, separated by spaces or commas), for example
 `ALTER-4410 ALTER-7731 DELETE-2058`. If a word is missing, nothing is posted and the AI tells you
 which one. Each voucher is still checked against Tally just before it is changed. The original voucher is kept in the write log.

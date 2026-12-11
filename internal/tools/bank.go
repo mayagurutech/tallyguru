@@ -23,7 +23,7 @@ func Bank(e *Env) []mcp.Tool {
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"action":{"type":"string","enum":["page","match","clear"]},"ledger":{"type":"string","description":"Bank ledger"},"page":{"type":"integer"}` +
 			`,"opening":{"type":"number"},"closing":{"type":"number"},"lines":{"type":"array","items":{"type":"object","properties":{` +
-			`"date":{"type":"string"},"narration":{"type":"string"},"ref":{"type":"string"},"debit":{"type":"number"},"credit":{"type":"number"},"balance":{"type":"number"}}}}` +
+			`"date":{"type":"string"},"narration":{"type":"string"},"ref":{"type":"string"},"debit":{"type":"number"},"credit":{"type":"number"},"balance":{"type":"number"}}}},"lines_file":{"type":"string","description":".json file of lines, full path"}` +
 			`,"excel":{"type":"boolean"}},"required":["action","ledger"]}`),
 		Handler: e.bankMatch}}
 }
@@ -129,7 +129,10 @@ func (e *Env) bankPage(db *store.DB, ledger string, a map[string]any) (string, e
 	if p.Closing, err = write.Rupees(a["closing"]); err != nil {
 		return "", err
 	}
-	ls, _ := a["lines"].([]any)
+	ls, err := listArg(a, "lines", "lines_file")
+	if err != nil {
+		return "", err
+	}
 	for i, x := range ls {
 		m, _ := x.(map[string]any)
 		l := bank.Line{Date: isoDate(fmt.Sprint(m["date"])), Narration: strings.TrimSpace(fmt.Sprint(m["narration"]))}

@@ -33,6 +33,20 @@ type Env struct {
 	openNames []string             // companies open in Tally, cached (openInTally)
 	openAt    time.Time
 	note      string // appended to the current answer (e.g. stale data)
+	hinted    map[string]bool // reminders already given in this session
+}
+
+// hint returns the full reminder the first time in a session and the short one after,
+// so the same safety text is not repeated on every call.
+func (e *Env) hint(key, full, short string) string {
+	if e.hinted == nil {
+		e.hinted = map[string]bool{}
+	}
+	if e.hinted[key] {
+		return short
+	}
+	e.hinted[key] = true
+	return full
 }
 
 // RefreshEvery is how old the last check may be before an answer triggers a quick check.
@@ -175,8 +189,8 @@ func (e *Env) core() []mcp.Tool {
 			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`), Handler: e.companyList},
 		{Name: "sync_status", Description: "Sync and TB check status.",
 			InputSchema: schema(), Handler: e.syncStatus},
-		{Name: "trial_balance", Description: "Trial balance by group (Dr/Cr), matched with Tally.",
-			InputSchema: schema(`"group":{"type":"string","description":"Show ledgers of this group"}`, `"top":{"type":"integer"}`), Handler: e.trialBalance},
+		{Name: "trial_balance", Description: "Trial balance by group, matched with Tally; groups: their ledgers.",
+			InputSchema: schema(`"groups":{"type":"array","items":{"type":"string"}}`, `"top":{"type":"integer"}`), Handler: e.trialBalance},
 		{Name: "ledger_balance", Description: "One ledger: closing, opening, totals; optional monthly table, entries (from/to, type).",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp + `,"ledger":{"type":"string"},` +
 				`"monthly":{"type":"boolean"},"entries":{"type":"integer","description":"max 500"},"from":{"type":"string"},"to":{"type":"string"},"type":{"type":"string"}},"required":["ledger"]}`), Handler: e.ledgerBalance},
@@ -333,33 +347,28 @@ func (e *Env) trialBalance(a map[string]any) (string, error) {
 	defer db.Close()
 	var b strings.Builder
 	var dr, cr int64
+	var groups []string
 	if g := str(a, "group"); g != "" {
-		list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`) WHERE parent = ? COLLATE NOCASE AND bal<>0 ORDER BY ABS(bal) DESC`, g)
-		if err != nil {
-			return "", err
-		}
-		fmt.Fprintf(&b, "%s, group %q (top %d)\nLedger | Balance\n", db.Label.Company, g, e.top(a))
-		i, more := 0, 0
-		for _, r := range list {
-			n, v := r.name, r.bal
-			if v < 0 {
-				dr -= v
-			} else {
-				cr += v
-			}
-			if i++; i <= e.top(a) {
-				b.WriteString(e.show(db, n, g) + " | " + side(v) + "\n")
-			} else {
-				more++
+		groups = append(groups, g)
+	}
+	if raw, ok := a["groups"].([]any); ok {
+		for _, x := range raw {
+			if g, ok := x.(string); ok && strings.TrimSpace(g) != "" {
+				groups = append(groups, strings.TrimSpace(g))
 			}
 		}
-		if i == 0 {
-			return fmt.Sprintf("No ledgers with a balance in group %q.", g), nil
+	}
+	if len(groups) > 0 {
+		for k, g := range groups {
+			if k > 0 {
+				b.WriteString("\n")
+			}
+			s, err := e.groupLedgers(db, g, e.top(a))
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(s)
 		}
-		if more > 0 {
-			fmt.Fprintf(&b, "(%d more ledgers)\n", more)
-		}
-		fmt.Fprintf(&b, "Group total | %s | %s\n", amt(dr), amt(cr))
 		return b.String(), nil
 	}
 	rows, err := db.Query(`SELECT parent, SUM(CASE WHEN bal<0 THEN -bal ELSE 0 END), SUM(CASE WHEN bal>0 THEN bal ELSE 0 END), COUNT(*)
@@ -382,6 +391,39 @@ func (e *Env) trialBalance(a map[string]any) (string, error) {
 	}
 	fmt.Fprintf(&b, "Total | | %s | %s\n", amt(dr), amt(cr))
 	b.WriteString(stockNote(db))
+	return b.String(), nil
+}
+
+// groupLedgers lists the ledgers with a balance in one group, largest first.
+func (e *Env) groupLedgers(db *store.DB, g string, top int) (string, error) {
+	var b strings.Builder
+	var dr, cr int64
+	list, err := nameBals(db, `SELECT name, bal FROM (`+closingsSQL+`) WHERE parent = ? COLLATE NOCASE AND bal<>0 ORDER BY ABS(bal) DESC`, g)
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(&b, "%s, group %q (top %d)\nLedger | Balance\n", db.Label.Company, g, top)
+	i, more := 0, 0
+	for _, r := range list {
+		n, v := r.name, r.bal
+		if v < 0 {
+			dr -= v
+		} else {
+			cr += v
+		}
+		if i++; i <= top {
+			b.WriteString(e.show(db, n, g) + " | " + side(v) + "\n")
+		} else {
+			more++
+		}
+	}
+	if i == 0 {
+		return fmt.Sprintf("No ledgers with a balance in group %q.\n", g), nil
+	}
+	if more > 0 {
+		fmt.Fprintf(&b, "(%d more ledgers)\n", more)
+	}
+	fmt.Fprintf(&b, "Group total | %s | %s\n", amt(dr), amt(cr))
 	return b.String(), nil
 }
 

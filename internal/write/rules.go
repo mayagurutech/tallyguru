@@ -149,28 +149,39 @@ func (b *Book) Suggest(narration, exclude string) (Suggestion, bool) {
 		ledger string
 		n      int
 	}
-	for _, w := range rarest(b.db, ws) {
-		rows, err := b.db.Query(`SELECT vl.ledger, COUNT(*) FROM vouchers v JOIN vlines vl ON vl.voucher_guid=v.guid
-			WHERE v.cancelled=0 AND lower(v.narration) LIKE ? AND vl.ledger<>? GROUP BY vl.ledger ORDER BY 2 DESC LIMIT 3`,
-			"%"+w+"%", exclude)
-		if err != nil {
-			break
-		}
-		var cs []cnt
-		total := 0
-		for rows.Next() {
-			var c cnt
-			rows.Scan(&c.ledger, &c.n)
-			cs = append(cs, c)
-			total += c.n
-		}
-		rows.Close()
-		if len(cs) > 0 && cs[0].n >= 2 && cs[0].n*10 >= total*6 {
-			return Suggestion{Ledger: cs[0].ledger, Source: fmt.Sprintf("from %d past entries with %q", cs[0].n, w)}, true
+	// First vouchers through the same bank, counting each one's main other ledger (largest
+	// amount), so GST/TDS lines do not dilute the vote; then any voucher with the word.
+	sameBank := `SELECT ledger, COUNT(*) FROM (
+			SELECT (SELECT o.ledger FROM vlines o WHERE o.voucher_guid=v.guid AND o.ledger<>?1 ORDER BY ABS(o.amount) DESC LIMIT 1) AS ledger
+			FROM vouchers v WHERE v.cancelled=0 AND lower(v.narration) LIKE ?2
+			AND EXISTS(SELECT 1 FROM vlines bl WHERE bl.voucher_guid=v.guid AND bl.ledger=?1))
+		WHERE ledger IS NOT NULL GROUP BY ledger ORDER BY 2 DESC LIMIT 3`
+	anyV := `SELECT vl.ledger, COUNT(*) FROM vouchers v JOIN vlines vl ON vl.voucher_guid=v.guid
+			WHERE v.cancelled=0 AND lower(v.narration) LIKE ?2 AND vl.ledger<>?1 GROUP BY vl.ledger ORDER BY 2 DESC LIMIT 3`
+	words := rarest(b.db, ws)
+	for _, q := range []string{sameBank, anyV} {
+		for _, w := range words {
+			rows, err := b.db.Query(q, exclude, "%"+w+"%")
+			if err != nil {
+				break
+			}
+			var cs []cnt
+			total := 0
+			for rows.Next() {
+				var c cnt
+				rows.Scan(&c.ledger, &c.n)
+				cs = append(cs, c)
+				total += c.n
+			}
+			rows.Close()
+			if len(cs) > 0 && cs[0].n >= 2 && cs[0].n*10 >= total*6 {
+				return Suggestion{Ledger: cs[0].ledger, Source: fmt.Sprintf("from %d past entries with %q", cs[0].n, w)}, true
+			}
 		}
 	}
 	// 3. Ledger names containing a word of the narration (one clear hit only).
-	var hits []string
+	// Several ledgers may share a word: take the one matching the most words, if it is unique.
+	best, bestN, tie := "", 0, false
 	for _, l := range b.ledgers {
 		if l.name == exclude {
 			continue
@@ -179,15 +190,21 @@ func (b *Book) Suggest(narration, exclude string) (Suggestion, bool) {
 		for _, w := range Words(l.name) {
 			lw[w] = true
 		}
+		n := 0
 		for _, w := range ws {
 			if lw[w] && len(w) >= 4 {
-				hits = append(hits, l.name)
-				break
+				n++
 			}
 		}
+		switch {
+		case n > bestN:
+			best, bestN, tie = l.name, n, false
+		case n > 0 && n == bestN:
+			tie = true
+		}
 	}
-	if len(hits) == 1 {
-		return Suggestion{Ledger: hits[0], Source: "name match"}, true
+	if bestN > 0 && !tie {
+		return Suggestion{Ledger: best, Source: "name match"}, true
 	}
 	return Suggestion{}, false
 }

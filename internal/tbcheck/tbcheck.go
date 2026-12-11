@@ -70,7 +70,7 @@ func (r Result) String() string {
 	if r.OK() {
 		s := fmt.Sprintf("Trial balance matches Tally: %d ledgers, books total 0.00", r.Ledgers)
 		if len(r.Stock) > 0 {
-			s += fmt.Sprintf(" (%d Stock-in-Hand ledgers show Tally's stock valuation and are not compared)", len(r.Stock))
+			s += fmt.Sprintf(" (%d Stock-in-Hand ledgers not compared)", len(r.Stock))
 		}
 		for _, u := range r.ZeroNet {
 			s += fmt.Sprintf(".\nNote: %+q is in vouchers but not in Tally's ledger list; its entries net to zero, so no balance changes%s", u, r.Where[u])

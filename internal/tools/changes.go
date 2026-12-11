@@ -19,7 +19,7 @@ import (
 func Changes(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "change_voucher",
 		Description: "Alter, cancel or delete an existing voucher. Step 1: type, number (date if repeated), action; alter also lines [{ledger, dr|cr}]. " +
-			"Shows before/after and a word. Step 2: draft_id + the word typed by the user. Many at once: vouchers [{type, number, ...}], then draft_ids + all the words typed once.",
+			"Shows before/after and a word. Step 2: draft_id + the word typed by the user. Two or more: always vouchers [{type, number, ...}], then draft_ids + all the words typed once.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"action":{"type":"string","enum":["alter","cancel","delete"]},"type":{"type":"string"},"number":{"type":"string"},"date":{"type":"string"}` +
 			`,"new_date":{"type":"string"},"narration":{"type":"string"},"lines":{"type":"array","items":{"type":"object"}}` +
@@ -78,13 +78,18 @@ func (e *Env) changeVoucher(a map[string]any) (string, error) {
 		if len(ids) > 0 {
 			fmt.Fprintf(&b, "To post all %d: draft_ids [%s], and the user types these words once: %s", len(ids), strings.Join(ids, ", "), strings.Join(words, " "))
 		}
-		return b.String() + "\nShow this to the user and ask them to type the words themselves. Take a Tally backup (Alt+Y) first.", nil
+		return b.String() + e.changeHint(), nil
 	}
 	_, s, err := e.draftChange(db, bk, a)
 	if err != nil || strings.HasPrefix(s, "Not drafted") {
 		return s, err
 	}
-	return s + "\nShow this to the user and ask them to type the word themselves. Take a Tally backup (Alt+Y) first.", nil
+	return s + e.changeHint(), nil
+}
+
+func (e *Env) changeHint() string {
+	return e.hint("change", "\nShow this to the user and ask them to type the word(s) themselves. Take a Tally backup (Alt+Y) first. For 2 or more vouchers use vouchers [...] in one call.",
+		"\nUser types the word(s).")
 }
 
 // draftChange prepares one alter/cancel/delete draft from its arguments: the voucher as it is

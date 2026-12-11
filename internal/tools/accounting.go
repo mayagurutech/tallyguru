@@ -62,11 +62,11 @@ func (e *Env) openWrite(a map[string]any) (*store.DB, error) {
 
 const postHint = "\nShow this to the user. Post only after they confirm (drafts action post). Take a Tally backup (Alt+Y) before posting."
 
-func withWarnings(s string, warns []string) string {
+func (e *Env) withWarnings(s string, warns []string) string {
 	for _, w := range warns {
 		s += "\nWarning: " + w
 	}
-	return s + postHint
+	return s + e.hint("post", postHint, "\nPost only after the user confirms.")
 }
 
 func (e *Env) draftVoucher(a map[string]any) (string, error) {
@@ -100,7 +100,7 @@ func (e *Env) draftVoucher(a map[string]any) (string, error) {
 	if err := write.Save(db.DB, &v); err != nil {
 		return "", err
 	}
-	return withWarnings(v.Preview(), warns), nil
+	return e.withWarnings(v.Preview(), warns), nil
 }
 
 func (e *Env) draftMaster(a map[string]any) (string, error) {
@@ -135,7 +135,7 @@ func (e *Env) draftMaster(a map[string]any) (string, error) {
 	if err := write.SaveMaster(db.DB, &m); err != nil {
 		return "", err
 	}
-	return withWarnings(m.Preview(), warns), nil
+	return e.withWarnings(m.Preview(), warns), nil
 }
 
 func (e *Env) listDrafts(a map[string]any) (string, error) {

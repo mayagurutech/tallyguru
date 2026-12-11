@@ -10,28 +10,38 @@ import (
 	"github.com/mayagurutech/tallyguru/internal/write"
 )
 
-// MaxBulk is the most entries one draft_vouchers call takes; larger files go in parts.
-const MaxBulk = 50
+// MaxBulk is the most inline entries one draft_vouchers call takes; MaxBulkFile the most
+// from an entries_file (drafts only: posting still goes to Tally in batches).
+const (
+	MaxBulk     = 50
+	MaxBulkFile = 2000
+)
 
 // Bulk returns the bulk import tool (module "bulk"). The AI reads the file; the server checks
 // each entry and keeps drafts. Posting stays with the drafts tool.
 func Bulk(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "draft_vouchers",
-		Description: "Bulk import: up to 50 entries per call (same fields as draft_voucher), read by you from the user's file. " +
+		Description: "Bulk import: entries (same fields as draft_voucher), up to 50 inline; or write them to a .json file and give entries_file (full path, up to 2000). " +
 			"group labels the import (post or discard with ids group:<name>). Returns counts, refused rows and totals, not previews.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
-			`,"group":{"type":"string"},"entries":{"type":"array","items":{"type":"object"}}},"required":["group","entries"]}`),
+			`,"group":{"type":"string"},"entries":{"type":"array","items":{"type":"object"}},"entries_file":{"type":"string"}},"required":["group"]}`),
 		Handler: e.draftVouchers}}
 }
 
 func (e *Env) draftVouchers(a map[string]any) (string, error) {
 	grp := str(a, "group")
-	es, _ := a["entries"].([]any)
-	if grp == "" || len(es) == 0 {
-		return "", fmt.Errorf("give a group name and entries")
+	es, err := listArg(a, "entries", "entries_file")
+	if err != nil {
+		return "", err
 	}
-	if len(es) > MaxBulk {
-		return "", fmt.Errorf("%d entries: send at most %d per call", len(es), MaxBulk)
+	if grp == "" || len(es) == 0 {
+		return "", fmt.Errorf("give a group name and entries (or entries_file)")
+	}
+	if max := MaxBulk; str(a, "entries_file") == "" && len(es) > max {
+		return "", fmt.Errorf("%d entries: send at most %d inline, or write them to a .json file and give entries_file", len(es), max)
+	}
+	if len(es) > MaxBulkFile {
+		return "", fmt.Errorf("%d entries: at most %d per file", len(es), MaxBulkFile)
 	}
 	db, err := e.openWrite(a)
 	if err != nil {

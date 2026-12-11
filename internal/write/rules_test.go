@@ -32,3 +32,17 @@ func TestRulesAndSuggest(t *testing.T) {
 		t.Errorf("guessed from nothing: %+v", s)
 	}
 }
+
+func TestSuggestSameBankAndBestName(t *testing.T) {
+	db, bk := testBook(t)
+	// Two payments from the bank with GST lines larger in count: the main other ledger wins.
+	for i, g := range []string{"q1", "q2"} {
+		db.Exec(`INSERT INTO vouchers VALUES (?, '2026-06-0'||?, 'Payment', ?, '', '', 'UPI zomatoxyz order', 0, 0, 0, 0, 0)`, g, i+1, g)
+		db.Exec(`INSERT INTO vlines VALUES (?, 1, 'Rent', -1000)`, g)
+		db.Exec(`INSERT INTO vlines VALUES (?, 2, 'Ram Traders', -10)`, g)
+		db.Exec(`INSERT INTO vlines VALUES (?, 3, 'HDFC Bank', 1010)`, g)
+	}
+	if s, ok := bk.Suggest("UPI/ZOMATOXYZ/123", "HDFC Bank"); !ok || s.Ledger != "Rent" {
+		t.Errorf("same-bank suggestion: %+v %v", s, ok)
+	}
+}
