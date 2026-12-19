@@ -200,7 +200,7 @@ func LoadBook(db *sql.DB) (*Book, error) {
 		x.bank = a["Bank Accounts"] || a["Bank OD A/c"] || x.parent == "Bank Accounts"
 		x.foreign = country != "" && !strings.EqualFold(country, "India")
 		b.ledgers[x.name] = x
-		b.lower[strings.ToLower(x.name)] = x.name
+		b.lower[strings.ToLower(strings.TrimSpace(x.name))] = x.name // a Tally name may end in \r\n; keep the exact name for posting
 	}
 	rows.Close()
 	rows, err = db.Query(`SELECT t.name, COALESCE(b.base, t.name) FROM vtypes t LEFT JOIN vtype_base b ON b.name=t.name`)

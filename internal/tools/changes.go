@@ -19,7 +19,7 @@ import (
 func Changes(e *Env) []mcp.Tool {
 	return []mcp.Tool{{Name: "change_voucher",
 		Description: "Alter, cancel or delete an existing voucher. Step 1: type, number (date if repeated), action; alter also lines [{ledger, dr|cr}]. " +
-			"Shows before/after and a word. Step 2: draft_id + the word typed by the user. Two or more: always vouchers [{type, number, ...}], then draft_ids + all the words typed once.",
+			"Shows before/after and a word. Step 2: draft_id + the word typed by the user. Two or more: always vouchers [{type, number, ...}], then draft_ids + the one batch word typed by the user.",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{` + companyProp +
 			`,"action":{"type":"string","enum":["alter","cancel","delete"]},"type":{"type":"string"},"number":{"type":"string"},"date":{"type":"string"}` +
 			`,"new_date":{"type":"string"},"narration":{"type":"string"},"lines":{"type":"array","items":{"type":"object"}}` +
@@ -55,7 +55,7 @@ func (e *Env) changeVoucher(a map[string]any) (string, error) {
 		}
 		var b strings.Builder
 		var ids []string
-		var words []string
+		var cs []write.Change
 		for i, x := range raw {
 			m, _ := x.(map[string]any)
 			if m == nil {
@@ -73,10 +73,12 @@ func (e *Env) changeVoucher(a map[string]any) (string, error) {
 				continue
 			}
 			b.WriteString(msg + "\n\n")
-			ids, words = append(ids, fmt.Sprint(c.ID)), append(words, c.Word)
+			ids, cs = append(ids, fmt.Sprint(c.ID)), append(cs, *c)
 		}
-		if len(ids) > 0 {
-			fmt.Fprintf(&b, "To post all %d: draft_ids [%s], and the user types these words once: %s", len(ids), strings.Join(ids, ", "), strings.Join(words, " "))
+		if len(cs) == 1 {
+			fmt.Fprintf(&b, "To post: draft_id %s, and the user types: %s", ids[0], cs[0].Word)
+		} else if len(cs) > 1 {
+			fmt.Fprintf(&b, "To post all %d: draft_ids [%s], and the user types this one batch word: %s", len(cs), strings.Join(ids, ", "), write.BatchWord(cs))
 		}
 		return b.String() + e.changeHint(), nil
 	}
@@ -324,14 +326,19 @@ func (e *Env) postChanges(db *store.DB, raw []any, typed, allow string) (string,
 		for _, w := range strings.FieldsFunc(strings.ToUpper(typed), func(r rune) bool { return r == ' ' || r == ',' || r == '\n' }) {
 			got[w] = true
 		}
-		var missing []string
-		for _, c := range cs {
-			if !got[strings.ToUpper(c.Word)] {
-				missing = append(missing, c.Word)
+		if !(len(cs) > 1 && got[write.BatchWord(cs)]) {
+			var missing []string
+			for _, c := range cs {
+				if !got[strings.ToUpper(c.Word)] {
+					missing = append(missing, c.Word)
+				}
 			}
-		}
-		if len(missing) > 0 {
-			return fmt.Sprintf("Not posted: the user must type all the words once (any order): %s", strings.Join(missing, " ")), nil
+			if len(missing) > 0 {
+				if len(cs) > 1 {
+					return fmt.Sprintf("Not posted: the user must type the batch word: %s", write.BatchWord(cs)), nil
+				}
+				return fmt.Sprintf("Not posted: the user must type: %s", strings.Join(missing, " ")), nil
+			}
 		}
 	}
 	db, err := store.Open(e.Root, label)

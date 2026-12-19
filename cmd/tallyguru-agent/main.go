@@ -27,10 +27,16 @@ const (
 	FirstUpdate = 10 * time.Minute
 	UpdateEvery = 6 * time.Hour
 	RetryInUse  = 15 * time.Minute
+	// NoticeAfter: a newer release held back this long by an AI app that stays open gets a
+	// notice (at most one per NoticeAfter), so the update is not skipped silently for ever.
+	NoticeAfter = 24 * time.Hour
 )
 
-// exitInUse is what `tallyguru update` returns while Claude or the panel uses the tool.
-const exitInUse = 3
+// Exit codes of `tallyguru update`: in use (nothing new), and in use with a newer release waiting.
+const (
+	exitInUse   = 3
+	exitWaiting = 4
+)
 
 func main() {
 	if !firstInstance() {
@@ -54,18 +60,37 @@ func main() {
 		return 0
 	}
 	nextUpdate := time.Now().Add(FirstUpdate)
+	var waitingSince, lastNotice time.Time // newer release held back since; last notice shown
 	for {
 		if _, err := os.Stat(exe); err != nil {
 			return // the tool was uninstalled
 		}
 		run("connect", "-quiet")
 		if time.Now().After(nextUpdate) {
-			if run("update", "-quiet") == exitInUse {
+			switch run("update", "-quiet") {
+			case exitWaiting:
 				nextUpdate = time.Now().Add(RetryInUse)
-			} else {
-				nextUpdate = time.Now().Add(UpdateEvery)
+				if waitingSince.IsZero() {
+					waitingSince = time.Now()
+				}
+				if dueNotice(waitingSince, lastNotice, time.Now()) {
+					lastNotice = time.Now()
+					go notify("LedgerGuru update ready",
+						"A newer version of LedgerGuru is ready, but it cannot install while an AI app (Claude, Antigravity or another) is using it.\n\n"+
+							"Close your AI apps for a few minutes and it installs by itself, or run: tallyguru update")
+				}
+			case exitInUse:
+				nextUpdate = time.Now().Add(RetryInUse)
+			default:
+				nextUpdate, waitingSince = time.Now().Add(UpdateEvery), time.Time{}
 			}
 		}
 		time.Sleep(Every)
 	}
+}
+
+// dueNotice: the update has waited NoticeAfter, and no notice was shown in the last NoticeAfter.
+func dueNotice(waitingSince, lastNotice, now time.Time) bool {
+	return !waitingSince.IsZero() && now.Sub(waitingSince) >= NoticeAfter &&
+		(lastNotice.IsZero() || now.Sub(lastNotice) >= NoticeAfter)
 }

@@ -2,10 +2,13 @@ package write
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sort"
 	"strings"
 	"time"
 )
@@ -232,4 +235,25 @@ func LoadChange(db *sql.DB, id int64) (Change, error) {
 	}
 	var c Change
 	return c, json.Unmarshal([]byte(body), &c)
+}
+
+// BatchWord is the one word that confirms two or more change drafts together. It depends on the
+// exact set of drafts (ids, actions, words), so it cannot be reused for a different batch.
+func BatchWord(cs []Change) string {
+	idx := make([]int, len(cs))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.Slice(idx, func(a, b int) bool { return cs[idx[a]].ID < cs[idx[b]].ID })
+	h := sha256.New()
+	act := ""
+	for _, i := range idx {
+		fmt.Fprintf(h, "%d|%s|%s;", cs[i].ID, cs[i].Action, cs[i].Word)
+		if act == "" {
+			act = strings.ToUpper(cs[i].Action)
+		} else if act != strings.ToUpper(cs[i].Action) {
+			act = "CHANGE"
+		}
+	}
+	return fmt.Sprintf("%s-ALL-%d-%04d", act, len(cs), binary.BigEndian.Uint32(h.Sum(nil)[:4])%10000)
 }

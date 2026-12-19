@@ -215,6 +215,16 @@ func addUpdateRoutes(mux *http.ServeMux, version string, post func(*http.Request
 	})
 }
 
+// NewerRelease reports the newest release tag and whether it is newer than version
+// (only public release info is read; nothing is sent).
+func NewerRelease(ctx context.Context, version string) (string, bool) {
+	rel, err := latest(ctx)
+	if err != nil {
+		return "", false
+	}
+	return rel.Tag, Newer(rel.Tag, version)
+}
+
 // FetchUpdate downloads the newest release's installer when it is newer than version and checks
 // it against the published checksum. path is "" when already up to date. Only public release
 // files from this project's GitHub page are read; nothing is sent.

@@ -15,14 +15,16 @@ func TestChangeBatchConfirm(t *testing.T) {
 	authorise(t, e)
 	var ids []any
 	var words []string
+	var cs []write.Change
 	for _, n := range []string{"1", "2"} {
 		c := write.Change{Action: "delete", GUID: "v" + n, Word: "DELETE-10" + n,
 			Before: write.Voucher{Type: "Sales", Number: n, Date: "2026-04-03"}}
 		if err := write.SaveChange(db.DB, &c); err != nil {
 			t.Fatal(err)
 		}
-		ids, words = append(ids, float64(c.ID)), append(words, c.Word)
+		ids, words, cs = append(ids, float64(c.ID)), append(words, c.Word), append(cs, c)
 	}
+	batch := write.BatchWord(cs)
 	call := func(confirm string) string {
 		s, err := e.changeVoucher(map[string]any{"draft_ids": ids, "confirm": confirm})
 		if err != nil {
@@ -30,8 +32,16 @@ func TestChangeBatchConfirm(t *testing.T) {
 		}
 		return s
 	}
-	if s := call(words[0]); !strings.Contains(s, "Not posted") || !strings.Contains(s, words[1]) {
-		t.Fatalf("a missing word must refuse and name it: %q", s)
+	if s := call(words[0]); !strings.Contains(s, "Not posted") || !strings.Contains(s, batch) {
+		t.Fatalf("a missing word must refuse and name the batch word: %q", s)
+	}
+	if s := call("DELETE-ALL-2-0000"); !strings.Contains(s, "Not posted") {
+		t.Fatalf("a wrong batch word must refuse: %q", s)
+	}
+	// The one batch word confirms every draft.
+	if _, err := e.changeVoucher(map[string]any{"draft_ids": ids, "confirm": strings.ToLower(batch)}); err == nil ||
+		!strings.Contains(err.Error(), "needs the live company") {
+		t.Fatalf("the batch word must confirm every draft: %v", err)
 	}
 	// All words, any order: confirmed; posting then stops here only because Tally is not connected.
 	if _, err := e.changeVoucher(map[string]any{"draft_ids": ids, "confirm": strings.ToLower(words[1] + ", " + words[0])}); err == nil ||
@@ -60,7 +70,7 @@ func TestChangeBatchDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Count(s, "Change draft ") != 2 || !strings.Contains(s, "no. 99): not drafted") || !strings.Contains(s, "draft_ids [") ||
-		strings.Count(s, "DELETE-") < 4 {
+		!strings.Contains(s, "batch word: DELETE-ALL-2-") {
 		t.Fatalf("batch preview:\n%s", s)
 	}
 }
